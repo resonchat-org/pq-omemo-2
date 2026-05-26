@@ -11,5 +11,7 @@ rootProject.name = 'libsignal'
 include 'client', 'server', 'backup-tool'
 
 if (!hasProperty('skipAndroid')) {
-    include ':android', ':android:benchmarks', ':android:packaging-test'
+    // Only include the library module; benchmarks/packaging-test use
+    // androidx.benchmark:1.1.1 which is incompatible with AGP 9.
+    include ':android'
 }

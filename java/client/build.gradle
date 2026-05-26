@@ -104,8 +104,12 @@ tasks.named('jar') {
     }
 }
 
-processResources {
-    dependsOn ':makeJniLibrariesDesktop'
+// Desktop JNI only needed for standalone desktop/server use — skip when
+// building as part of an Android composite build.
+if (!hasProperty('skipDesktopJni')) {
+    processResources {
+        dependsOn ':makeJniLibrariesDesktop'
+    }
 }
 
 // MARK: Publishing

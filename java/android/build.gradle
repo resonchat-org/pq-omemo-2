@@ -2,7 +2,6 @@ import groovy.json.JsonSlurper
 
 plugins {
     id 'com.android.library'
-    id 'kotlin-android'
     id 'maven-publish'
     id 'signing'
 }
@@ -149,7 +148,21 @@ task makeJniLibraries(type:Exec) {
     def libsignalDebugFlag = project.hasProperty('libsignalDebug') ? ['--libsignal-debug'] : []
     // Explicitly specify 'bash' for Windows compatibility.
     commandLine 'bash', '../build_jni.sh', *libsignalDebugFlag, *debugLevelLogsFlag, *jniTypeTaggingFlag, *jniCheckAnnotationsFlag, *debugFlag, *archs
-    environment 'ANDROID_NDK_HOME', android.ndkDirectory
+    // android.ndkDirectory/sdkDirectory removed in AGP 9; resolve SDK from local.properties or env
+    def localPropsFile = project.file('../local.properties')
+    def sdkDir = System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+    if (!sdkDir && localPropsFile.exists()) {
+        def localProps = new java.util.Properties()
+        localPropsFile.withInputStream { localProps.load(it) }
+        sdkDir = localProps.getProperty('sdk.dir')
+    }
+    environment 'ANDROID_NDK_HOME', "${sdkDir}/ndk/${android.ndkVersion}"
+    // Prepend rustup-managed toolchain so it takes priority over any system-installed rustc/cargo.
+    def rustupHome = System.getenv('RUSTUP_HOME') ?: "${System.getProperty('user.home')}/.rustup"
+    def cargoHome = System.getenv('CARGO_HOME') ?: "${System.getProperty('user.home')}/.cargo"
+    environment 'RUSTUP_HOME', rustupHome
+    environment 'CARGO_HOME', cargoHome
+    environment 'PATH', "${cargoHome}/bin:${System.getenv('PATH')}"
 }
 
 task collectAssets(type:Copy) {

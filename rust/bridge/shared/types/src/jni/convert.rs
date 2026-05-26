@@ -301,7 +301,7 @@ impl SimpleArgTypeInfo<'_> for DeviceSpecifier {
         } else {
             u8::try_from(*foreign)
                 .ok()
-                .and_then(|id| DeviceId::new(id).ok())
+                .and_then(|id| DeviceId::new(id.into()).ok())
                 .map(DeviceSpecifier::Specific)
                 .ok_or_else(|| {
                     BridgeLayerError::IntegerOverflow("Illegal DeviceSpecifier value".to_string())
@@ -2265,7 +2265,7 @@ impl<'a> ResultTypeInfo<'a> for &'_ libsignal_net_chat::api::messages::Mismatche
                 .check_exceptions(env, "MismatchedDeviceError::convert_into")?;
 
             for (elem, id) in elems.iter_mut().zip(input) {
-                *elem = u8::from(*id).into();
+                *elem = (u32::from(*id) as u8).into();
             }
 
             // `elems` borrows from `array`, so we have to drop it before we return.

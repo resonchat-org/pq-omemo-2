@@ -256,9 +256,11 @@ impl SignalMessage {
 
         let mut bytes = Vec::with_capacity(36);
         bytes.extend_from_slice(&sender_service_id.service_id_fixed_width_binary());
-        bytes.push(sender.device_id().into());
+        // Signal-native device IDs are 1–127 so the cast is safe; XMPP addresses never reach
+        // here because the ServiceId parse above returns None for JIDs.
+        bytes.push(u32::from(sender.device_id()) as u8);
         bytes.extend_from_slice(&recipient_service_id.service_id_fixed_width_binary());
-        bytes.push(recipient.device_id().into());
+        bytes.push(u32::from(recipient.device_id()) as u8);
         Some(bytes)
     }
 }

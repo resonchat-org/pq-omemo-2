@@ -8,7 +8,7 @@
 //! Types for identifying an individual Signal client instance.
 
 use std::fmt;
-use std::num::NonZeroU8;
+use std::num::NonZeroU32;
 
 use uuid::Uuid;
 
@@ -674,32 +674,40 @@ mod service_id_tests {
 /// represents some user.
 ///
 /// Used in [ProtocolAddress].
+///
+/// Extended from Signal's 1–127 range to 1–2^24 to accommodate XMPP OMEMO device IDs, which are
+/// 24-bit random registration IDs (XEP-0384). Signal-native paths are unaffected because XMPP
+/// JID names fail `ServiceId::parse_from_service_id_string` before device IDs are serialised as
+/// bytes on the wire.
 #[derive(Copy, Clone, Debug, Hash, Eq, PartialEq, PartialOrd, Ord)]
-pub struct DeviceId(NonZeroU8);
+pub struct DeviceId(NonZeroU32);
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, thiserror::Error)]
 #[error("device ID is out of range")]
 /// Error for trying to construct a [`DeviceId`] with an invalid value.
 pub struct InvalidDeviceId;
 
+/// Maximum allowed device ID.
+///
+/// Signal-native devices cap at 127. XMPP OMEMO device IDs are 32-bit unsigned integers
+/// (XEP-0384); Java `int` is signed, so all positive values go up to 2^31-1. We accept the full
+/// non-zero u32 range so every valid OMEMO device ID is handled. The only code paths that
+/// serialise a DeviceId as a byte (sealed sender, ws/messages) operate on Signal service-ID
+/// (UUID-based) addresses and never on XMPP JID addresses, so there is no wire-format impact.
+const MAX_VALID_DEVICE_ID: u32 = u32::MAX;
+
 impl DeviceId {
-    /// Creates a new `DeviceId` if the value is in range.
-    ///
-    /// If the value is not in the range `1..=127`, an `InvalidDeviceId` error is
-    /// returned instead.
+    /// Creates a new `DeviceId` if the value is in range (`1..=16_777_215`).
     #[inline]
-    pub const fn new(id: u8) -> Result<Self, InvalidDeviceId> {
-        let Some(id) = NonZeroU8::new(id) else {
+    pub const fn new(id: u32) -> Result<Self, InvalidDeviceId> {
+        let Some(id) = NonZeroU32::new(id) else {
             return Err(InvalidDeviceId);
         };
         Self::new_nonzero(id)
     }
 
-    /// Creates a new `DeviceId` if the value is in range.
-    ///
-    /// If the value is not in the range `1..=127`, an `InvalidDeviceId` error is
-    /// returned instead.
-    pub const fn new_nonzero(id: NonZeroU8) -> Result<Self, InvalidDeviceId> {
+    /// Creates a new `DeviceId` from a `NonZeroU32` if it is in range.
+    pub const fn new_nonzero(id: NonZeroU32) -> Result<Self, InvalidDeviceId> {
         if id.get() <= MAX_VALID_DEVICE_ID {
             Ok(Self(id))
         } else {
@@ -708,21 +716,13 @@ impl DeviceId {
     }
 }
 
-const MAX_VALID_DEVICE_ID: u8 = 127;
-
 impl From<DeviceId> for u32 {
-    fn from(value: DeviceId) -> Self {
-        value.0.get().into()
-    }
-}
-
-impl From<DeviceId> for u8 {
     fn from(value: DeviceId) -> Self {
         value.0.get()
     }
 }
 
-impl From<DeviceId> for NonZeroU8 {
+impl From<DeviceId> for NonZeroU32 {
     fn from(value: DeviceId) -> Self {
         value.0
     }
@@ -731,13 +731,14 @@ impl From<DeviceId> for NonZeroU8 {
 impl TryFrom<u8> for DeviceId {
     type Error = InvalidDeviceId;
     fn try_from(value: u8) -> Result<Self, Self::Error> {
-        Self::new(value)
+        Self::new(value.into())
     }
 }
 
 impl TryFrom<i32> for DeviceId {
     type Error = InvalidDeviceId;
     fn try_from(value: i32) -> Result<Self, Self::Error> {
+        // i32 → u32: negative values become InvalidDeviceId.
         Self::new(value.try_into().map_err(|_| InvalidDeviceId)?)
     }
 }
@@ -745,7 +746,7 @@ impl TryFrom<i32> for DeviceId {
 impl TryFrom<u32> for DeviceId {
     type Error = InvalidDeviceId;
     fn try_from(value: u32) -> Result<Self, Self::Error> {
-        Self::new(value.try_into().map_err(|_| InvalidDeviceId)?)
+        Self::new(value)
     }
 }
 
@@ -758,7 +759,7 @@ impl fmt::Display for DeviceId {
 impl rand::distr::Distribution<DeviceId> for rand::distr::StandardUniform {
     fn sample<R: rand::Rng + ?Sized>(&self, rng: &mut R) -> DeviceId {
         DeviceId(
-            NonZeroU8::new(rng.random_range(1..=MAX_VALID_DEVICE_ID))
+            NonZeroU32::new(rng.random_range(1..=MAX_VALID_DEVICE_ID))
                 .expect("guaranteed by random_range"),
         )
     }

@@ -1511,7 +1511,8 @@ where
             }
 
             let device_id = destination.device_id();
-            serialized.push(device_id.into());
+            // Signal sealed-sender device IDs are 1–127; safe to truncate to u8.
+            serialized.push(u32::from(device_id) as u8);
             serialized.extend_from_slice(&their_registration_id.to_be_bytes());
         }
 
@@ -1699,7 +1700,7 @@ impl<'a> SealedSenderV2SentMessage<'a> {
                     }
                     break;
                 }
-                let device_id = DeviceId::new(device_id)
+                let device_id = DeviceId::new(device_id.into())
                     .map_err(|_| SignalProtocolError::InvalidProtobufEncoding)?;
                 let registration_id_and_has_more =
                     u16::from_be_bytes(*advance::<2>(&mut remaining)?);

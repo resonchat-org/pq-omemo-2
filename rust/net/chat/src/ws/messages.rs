@@ -162,7 +162,7 @@ impl<T: WsConnection> UnauthenticatedChatApi<OverWs> for Unauth<T> {
                 .iter()
                 .map(|message| SingleOutboundMessageRepresentation {
                     message_type: EnvelopeType::UnidentifiedSender,
-                    destination_device_id: message.device_id.into(),
+                    destination_device_id: u32::from(message.device_id) as u8,
                     destination_registration_id: message.registration_id,
                     content: &message.contents,
                 })
@@ -336,7 +336,7 @@ impl<T: WsConnection> crate::api::messages::AuthenticatedChatApi<OverWs> for Aut
                         .message_type()
                         .try_into()
                         .expect("checked above"),
-                    destination_device_id: message.device_id.into(),
+                    destination_device_id: u32::from(message.device_id) as u8,
                     destination_registration_id: message.registration_id,
                     content: message.contents.serialize(),
                 })
@@ -488,7 +488,7 @@ impl ParsedMismatchedDevices {
             input: u8,
             label: &'static str,
         ) -> Result<DeviceId, CustomError<E>> {
-            DeviceId::new(input).map_err(|_| CustomError::Unexpected {
+            DeviceId::new(input.into()).map_err(|_| CustomError::Unexpected {
                 log_safe: format!("invalid device ID {input} in {label} array"),
             })
         }
