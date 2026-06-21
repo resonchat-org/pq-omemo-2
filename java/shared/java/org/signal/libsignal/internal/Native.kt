@@ -791,6 +791,18 @@ internal object Native {
   public external fun PreKeyBundle_GetSignedPreKeySignature(obj: ObjectHandle): ByteArray
   @JvmStatic @Throws(Exception::class)
   public external fun PreKeyBundle_New(registrationId: Int, deviceId: Int, prekeyId: Int, prekey: ObjectHandle, signedPrekeyId: Int, signedPrekey: ObjectHandle, signedPrekeySignature: ByteArray, identityKey: ObjectHandle, kyberPrekeyId: Int, kyberPrekey: ObjectHandle, kyberPrekeySignature: ByteArray): ObjectHandle
+  @JvmStatic @Throws(Exception::class)
+  public external fun PreKeyBundle_WithPqIdentity(bundle: ObjectHandle, pqIdentityKey: ByteArray, pqSignature: ByteArray): ObjectHandle
+  @JvmStatic
+  public external fun PqIdentityKeyPair_Generate(): ByteArray
+  @JvmStatic @Throws(Exception::class)
+  public external fun PqIdentityKeyPair_GetPublicKey(keyPair: ByteArray): ByteArray
+  @JvmStatic @Throws(Exception::class)
+  public external fun PqIdentity_Sign(keyPair: ByteArray, message: ByteArray): ByteArray
+  @JvmStatic @Throws(Exception::class)
+  public external fun PqIdentity_Verify(publicKey: ByteArray, message: ByteArray, signature: ByteArray): Boolean
+  @JvmStatic @Throws(Exception::class)
+  public external fun PqBundle_Transcript(identityKey: ObjectHandle, pqIdentityKey: ByteArray, signedPrekeyId: Int, signedPrekey: ObjectHandle): ByteArray
 
   @JvmStatic @Throws(Exception::class)
   public external fun PreKeyRecord_Deserialize(data: ByteArray): ObjectHandle

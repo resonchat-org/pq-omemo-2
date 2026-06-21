@@ -32,6 +32,7 @@ mod handshake;
 mod identity_key;
 pub mod incremental_mac;
 pub mod kem;
+pub mod pqid;
 pub mod pqxdh;
 mod proto;
 mod protocol;
@@ -58,6 +59,10 @@ pub use group_cipher::{
 };
 pub use identity_key::{IdentityKey, IdentityKeyPair};
 pub use libsignal_core::curve::{KeyPair, PrivateKey, PublicKey};
+pub use pqid::{
+    PQ_IDENTITY_PUBLIC_KEY_LEN, PQ_IDENTITY_SECRET_KEY_LEN, PQ_IDENTITY_SIGNATURE_LEN,
+    PqIdentityKey, PqIdentityKeyPair, PqSignature,
+};
 pub use libsignal_core::{
     Aci, DeviceId, Pni, ProtocolAddress, ServiceId, ServiceIdFixedWidthBinaryBytes, ServiceIdKind,
 };
@@ -85,7 +90,7 @@ pub use session_management::{
 pub use state::{
     GenericSignedPreKey, KyberPreKeyId, KyberPreKeyRecord, PreKeyBundle, PreKeyBundleContent,
     PreKeyId, PreKeyRecord, SessionRecord, SessionUsabilityRequirements, SignedPreKeyId,
-    SignedPreKeyRecord,
+    SignedPreKeyRecord, pq_bundle_transcript,
 };
 pub use storage::{
     Direction, IdentityChange, IdentityKeyStore, InMemIdentityKeyStore, InMemKyberPreKeyStore,

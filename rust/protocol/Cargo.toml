@@ -35,6 +35,7 @@ hkdf = { workspace = true }
 hmac = { workspace = true }
 indexmap = { workspace = true }
 itertools = { workspace = true }
+libcrux-ml-dsa = { workspace = true, features = ["std", "mldsa87"] }
 libcrux-ml-kem = { workspace = true, features = ["kyber", "mlkem1024"] }
 log = { workspace = true }
 prost = { workspace = true }

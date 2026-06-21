@@ -212,6 +212,25 @@ pub async fn process_prekey_bundle<R: Rng + CryptoRng>(
         return Err(SignalProtocolError::SignatureValidationFailed);
     }
 
+    // monocles PQ-OMEMO2 hybrid identity: when the bundle carries a post-quantum
+    // identity, the ML-DSA-87 signature over the bundle transcript MUST also
+    // verify. Combined with the classical Ed25519 checks above, forging a bundle
+    // (and thus actively MITM-ing this handshake) requires breaking BOTH Ed25519
+    // and ML-DSA-87. The post-quantum key is pinned to the classical identity at
+    // the application/trust layer; whether a missing PQ identity is tolerated is
+    // an application-policy decision (never-downgrade), enforced above this layer.
+    if let Some((pq_identity_key, pq_signature)) = bundle.pq_identity() {
+        let transcript = crate::state::pq_bundle_transcript(
+            their_identity_key,
+            pq_identity_key,
+            bundle.signed_pre_key_id()?,
+            &bundle.signed_pre_key_public()?,
+        );
+        if !pq_identity_key.verify(&transcript, pq_signature) {
+            return Err(SignalProtocolError::SignatureValidationFailed);
+        }
+    }
+
     let mut session_record = session_store
         .load_session(remote_address)
         .await?

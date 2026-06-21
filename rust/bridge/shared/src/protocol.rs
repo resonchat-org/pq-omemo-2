@@ -623,6 +623,81 @@ fn PreKeyBundle_GetKyberPreKeyPublic(bundle: &PreKeyBundle) -> Result<KyberPubli
     Ok(bundle.kyber_pre_key_public()?.clone())
 }
 
+// ── monocles PQ-OMEMO2 hybrid identity (ML-DSA-87) ───────────────────────────
+
+/// Generate a fresh ML-DSA-87 post-quantum identity key pair, returned serialized
+/// (signing key bytes followed by verification key bytes).
+#[bridge_fn]
+fn PqIdentityKeyPair_Generate() -> Vec<u8> {
+    let mut rng = rand::rngs::OsRng.unwrap_err();
+    PqIdentityKeyPair::generate(&mut rng).serialize().into_vec()
+}
+
+/// Extract the serialized public (verification) key from a serialized ML-DSA-87
+/// key pair.
+#[bridge_fn]
+fn PqIdentityKeyPair_GetPublicKey(key_pair: &[u8]) -> Result<Vec<u8>> {
+    Ok(PqIdentityKeyPair::deserialize(key_pair)?
+        .public_key()
+        .serialize()
+        .into_vec())
+}
+
+/// Sign `message` with a serialized ML-DSA-87 key pair, under the PQ-OMEMO2
+/// domain-separation context.
+#[bridge_fn]
+fn PqIdentity_Sign(key_pair: &[u8], message: &[u8]) -> Result<Vec<u8>> {
+    let mut rng = rand::rngs::OsRng.unwrap_err();
+    Ok(PqIdentityKeyPair::deserialize(key_pair)?
+        .sign(message, &mut rng)?
+        .serialize()
+        .into_vec())
+}
+
+/// Verify an ML-DSA-87 `signature` over `message` for the given serialized public
+/// key. Returns true iff valid.
+#[bridge_fn]
+fn PqIdentity_Verify(public_key: &[u8], message: &[u8], signature: &[u8]) -> Result<bool> {
+    let public = PqIdentityKey::deserialize(public_key)?;
+    let signature = PqSignature::deserialize(signature)?;
+    Ok(public.verify(message, &signature))
+}
+
+/// Build the canonical PQ-OMEMO2 bundle transcript that a device's ML-DSA-87
+/// identity signs (and that a verifier checks): it binds the post-quantum
+/// identity key to the classical identity key and the EC signed pre-key.
+#[bridge_fn]
+fn PqBundle_Transcript(
+    identity_key: &PublicKey,
+    pq_identity_key: &[u8],
+    signed_prekey_id: u32,
+    signed_prekey: &PublicKey,
+) -> Result<Vec<u8>> {
+    let identity_key = IdentityKey::new(*identity_key);
+    let pq_identity_key = PqIdentityKey::deserialize(pq_identity_key)?;
+    Ok(pq_bundle_transcript(
+        &identity_key,
+        &pq_identity_key,
+        signed_prekey_id.into(),
+        signed_prekey,
+    ))
+}
+
+/// Attach a PQ-OMEMO2 hybrid identity (ML-DSA-87 public key and its signature over
+/// [`PqBundle_Transcript`]) to a pre-key bundle, returning the augmented bundle.
+/// When present, `process_prekey_bundle` additionally verifies it and aborts on
+/// failure.
+#[bridge_fn]
+fn PreKeyBundle_WithPqIdentity(
+    bundle: &PreKeyBundle,
+    pq_identity_key: &[u8],
+    pq_signature: &[u8],
+) -> Result<PreKeyBundle> {
+    let pq_identity_key = PqIdentityKey::deserialize(pq_identity_key)?;
+    let pq_signature = PqSignature::deserialize(pq_signature)?;
+    Ok(bundle.clone().with_pq_identity(pq_identity_key, pq_signature))
+}
+
 bridge_deserialize!(SignedPreKeyRecord::deserialize);
 bridge_get!(SignedPreKeyRecord::signature -> Vec<u8>);
 bridge_get!(
