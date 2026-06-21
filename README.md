@@ -24,6 +24,43 @@ APIs and implementations are subject to change without notice, as are the JNI, C
 non-bridge Rust APIs will be reflected in the version number on a best-effort basis, including
 increases to the minimum supported tools versions.
 
+# monocles fork: PQ OMEMO2 hybrid identity
+
+This is the [monocles](https://monocles.eu) fork of libsignal
+([pq-omemo-2](https://codeberg.org/monocles/pq-omemo-2)), used by the monocles chat clients to
+implement post-quantum OMEMO (OMEMO-PQXDH). On top of upstream's PQXDH + SPQR — which make the
+session *confidentiality* and post-compromise security post-quantum — this fork adds a **hybrid
+post-quantum identity** so that the *authentication* of session establishment is post-quantum too.
+A device's identity is the classical Curve25519/Ed25519 `IdentityKey` **plus** an ML-DSA-87
+(FIPS 204, NIST category 5) identity key; forging a published bundle therefore requires breaking
+*both* Ed25519 and ML-DSA-87. See the proto-XEP `docs/proto-xep-omemo-pqxdh.md` in the monocles
+chat repository (§4.9) for the wire format and security rationale.
+
+Changes relative to upstream libsignal:
+
+- **`libsignal-protocol::pqid`** (`rust/protocol/src/pqid.rs`): a new module wrapping
+  [`libcrux-ml-dsa`][] for ML-DSA-87 key generation, signing and verification, with FIPS-204
+  domain separation (`PqIdentityKeyPair`, `PqIdentityKey`, `PqSignature`). Exported from the crate
+  root.
+- **`PreKeyBundle`** (`rust/protocol/src/state/bundle.rs`): an optional post-quantum identity —
+  `with_pq_identity` / `pq_identity` — and a canonical `pq_bundle_transcript(ik, pq_ik, spk_id,
+  spk)` that binds the post-quantum identity key to the classical identity key and the EC signed
+  pre-key.
+- **`process_prekey_bundle`** (`rust/protocol/src/session.rs`): when a bundle carries a
+  post-quantum identity, the ML-DSA-87 signature over the transcript MUST also verify, otherwise
+  session establishment is aborted — alongside the existing classical signature checks.
+- **Bridge + Java/Kotlin** (`rust/bridge/shared/src/protocol.rs`,
+  `java/shared/java/org/signal/libsignal/protocol/pqid/`): `bridge_fn`s for the above
+  (`PqIdentityKeyPair_Generate`, `PqIdentityKeyPair_GetPublicKey`, `PqIdentity_Sign`,
+  `PqIdentity_Verify`, `PqBundle_Transcript`, `PreKeyBundle_WithPqIdentity`) and thin Java wrappers
+  (`PqIdentityKeyPair`, `PqIdentityKey`, `PqBundle`, plus `PreKeyBundle.withPqIdentity`).
+
+Application-layer concerns — publishing/parsing the `<pq-ik>`/`<pq-sig>` bundle elements, pinning
+the post-quantum key to the classical identity, the never-downgrade policy, and the hybrid
+fingerprint shown to users — live in the monocles chat client, not in this library.
+
+[`libcrux-ml-dsa`]: https://crates.io/crates/libcrux-ml-dsa
+
 [Double Ratchet algorithm]: https://signal.org/docs/
 [libsignal-protocol-java]: https://github.com/signalapp/libsignal-protocol-java
 [libsignal-metadata-java]: https://github.com/signalapp/libsignal-metadata-java
