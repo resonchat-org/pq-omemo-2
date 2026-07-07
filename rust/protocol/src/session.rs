@@ -220,11 +220,19 @@ pub async fn process_prekey_bundle<R: Rng + CryptoRng>(
     // the application/trust layer; whether a missing PQ identity is tolerated is
     // an application-policy decision (never-downgrade), enforced above this layer.
     if let Some((pq_identity_key, pq_signature)) = bundle.pq_identity() {
+        // v2 transcript also binds the bundle's ML-KEM pre-keys via the
+        // caller-supplied binding digest (recomputed from the fetched bundle).
+        // A PQ identity without its KEM binding is a malformed input — refuse it
+        // rather than silently falling back to the weaker v1 coverage.
+        let kem_binding = bundle
+            .pq_kem_binding()
+            .ok_or(SignalProtocolError::SignatureValidationFailed)?;
         let transcript = crate::state::pq_bundle_transcript(
             their_identity_key,
             pq_identity_key,
             bundle.signed_pre_key_id()?,
             &bundle.signed_pre_key_public()?,
+            kem_binding,
         );
         if !pq_identity_key.verify(&transcript, pq_signature) {
             return Err(SignalProtocolError::SignatureValidationFailed);

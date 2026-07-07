@@ -663,15 +663,18 @@ fn PqIdentity_Verify(public_key: &[u8], message: &[u8], signature: &[u8]) -> Res
     Ok(public.verify(message, &signature))
 }
 
-/// Build the canonical PQ-OMEMO2 bundle transcript that a device's ML-DSA-87
+/// Build the canonical PQ-OMEMO2 bundle transcript (v2) that a device's ML-DSA-87
 /// identity signs (and that a verifier checks): it binds the post-quantum
-/// identity key to the classical identity key and the EC signed pre-key.
+/// identity key to the classical identity key, the EC signed pre-key, and — via
+/// `kem_binding` (see `pq_kem_binding` in the protocol crate; computed by the
+/// caller, e.g. Java `PqBundle.kemBinding`) — all of the bundle's ML-KEM pre-keys.
 #[bridge_fn]
 fn PqBundle_Transcript(
     identity_key: &PublicKey,
     pq_identity_key: &[u8],
     signed_prekey_id: u32,
     signed_prekey: &PublicKey,
+    kem_binding: &[u8],
 ) -> Result<Vec<u8>> {
     let identity_key = IdentityKey::new(*identity_key);
     let pq_identity_key = PqIdentityKey::deserialize(pq_identity_key)?;
@@ -680,22 +683,28 @@ fn PqBundle_Transcript(
         &pq_identity_key,
         signed_prekey_id.into(),
         signed_prekey,
+        kem_binding,
     ))
 }
 
 /// Attach a PQ-OMEMO2 hybrid identity (ML-DSA-87 public key and its signature over
-/// [`PqBundle_Transcript`]) to a pre-key bundle, returning the augmented bundle.
-/// When present, `process_prekey_bundle` additionally verifies it and aborts on
-/// failure.
+/// [`PqBundle_Transcript`]) to a pre-key bundle, together with the ML-KEM binding
+/// digest (`pq_kem_binding`; computed by the caller, e.g. Java
+/// `PqBundle.kemBinding`) recomputed from the fetched bundle, returning
+/// the augmented bundle. When present, `process_prekey_bundle` additionally
+/// verifies the signature over the v2 transcript and aborts on failure.
 #[bridge_fn]
 fn PreKeyBundle_WithPqIdentity(
     bundle: &PreKeyBundle,
     pq_identity_key: &[u8],
     pq_signature: &[u8],
+    kem_binding: &[u8],
 ) -> Result<PreKeyBundle> {
     let pq_identity_key = PqIdentityKey::deserialize(pq_identity_key)?;
     let pq_signature = PqSignature::deserialize(pq_signature)?;
-    Ok(bundle.clone().with_pq_identity(pq_identity_key, pq_signature))
+    Ok(bundle
+        .clone()
+        .with_pq_identity(pq_identity_key, pq_signature, kem_binding.to_vec()))
 }
 
 bridge_deserialize!(SignedPreKeyRecord::deserialize);

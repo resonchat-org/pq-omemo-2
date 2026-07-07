@@ -141,10 +141,12 @@ public class PreKeyBundle : NativeHandleGuard.SimpleOwner {
    *
    * @param pqIdentityKey the serialized ML-DSA-87 public key
    * @param pqSignature the ML-DSA-87 signature over [org.signal.libsignal.protocol.pqid.PqBundle.transcript]
+   * @param kemBinding the ML-KEM binding digest ([org.signal.libsignal.protocol.pqid.PqBundle.kemBinding])
+   *   recomputed from the fetched bundle; the v2 transcript covers it
    */
-  public fun withPqIdentity(pqIdentityKey: ByteArray, pqSignature: ByteArray): PreKeyBundle =
+  public fun withPqIdentity(pqIdentityKey: ByteArray, pqSignature: ByteArray, kemBinding: ByteArray): PreKeyBundle =
     guardedMapChecked { handle ->
-      PreKeyBundle(Native.PreKeyBundle_WithPqIdentity(handle, pqIdentityKey, pqSignature))
+      PreKeyBundle(Native.PreKeyBundle_WithPqIdentity(handle, pqIdentityKey, pqSignature, kemBinding))
     }
 }
 
