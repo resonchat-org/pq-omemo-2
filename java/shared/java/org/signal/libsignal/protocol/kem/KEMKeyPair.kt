@@ -15,9 +15,10 @@ public class KEMKeyPair(
   ) {
   public companion object {
     @JvmStatic
-    public fun generate(reserved: KEMKeyType): KEMKeyPair =
-      when (reserved) {
+    public fun generate(keyType: KEMKeyType): KEMKeyPair =
+      when (keyType) {
         KEMKeyType.KYBER_1024 -> KEMKeyPair(Native.KyberKeyPair_Generate())
+        KEMKeyType.MLKEM1024 -> KEMKeyPair(Native.KyberKeyPair_GenerateMlKem1024())
       }
   }
 

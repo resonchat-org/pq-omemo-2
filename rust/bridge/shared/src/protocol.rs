@@ -243,6 +243,19 @@ fn KyberKeyPair_Generate() -> KyberKeyPair {
     KyberKeyPair::generate(KYBER_KEY_TYPE, &mut rng)
 }
 
+/// Generate a **FIPS 203 ML-KEM-1024** key pair, as monocles PQ-OMEMO2 requires.
+///
+/// Deliberately a separate entry point rather than a parameter on [`KyberKeyPair_Generate`]:
+/// `KeyType::Kyber1024` is Round-3 CRYSTALS-Kyber, a *different* algorithm whose shared secret
+/// folds in `H(ct)` where FIPS 203's does not. The two are not interoperable despite identical
+/// key and ciphertext sizes, so the choice must be explicit at the call site and existing callers
+/// must keep the behaviour they have.
+#[bridge_fn]
+fn KyberKeyPair_GenerateMlKem1024() -> KyberKeyPair {
+    let mut rng = rand::rngs::OsRng.unwrap_err();
+    KyberKeyPair::generate(kem::KeyType::MLKEM1024, &mut rng)
+}
+
 #[bridge_fn]
 fn KyberKeyPair_GetPublicKey(key_pair: &KyberKeyPair) -> KyberPublicKey {
     key_pair.public_key.clone()
@@ -663,11 +676,46 @@ fn PqIdentity_Verify(public_key: &[u8], message: &[u8], signature: &[u8]) -> Res
     Ok(public.verify(message, &signature))
 }
 
-/// Build the canonical PQ-OMEMO2 bundle transcript (v2) that a device's ML-DSA-87
+/// Compute the PQ-OMEMO2 ML-KEM binding digest (`pq_kem_binding`) over a bundle's
+/// signed ("last-resort") KEM pre-key and every published one-time KEM pre-key.
+///
+/// `one_time_records` is the concatenation, in bundle document order, of
+/// `u32_be(id) || u32_be(len(public_key)) || public_key` for each one-time key; an
+/// empty slice means the bundle published none. Callers only serialise — the digest
+/// itself lives solely here, so the Java and desktop sides cannot drift from the
+/// value `process_prekey_bundle` verifies against.
+#[bridge_fn]
+fn PqBundle_KemBinding(
+    kem_signed_prekey_id: u32,
+    kem_signed_prekey: &[u8],
+    one_time_records: &[u8],
+) -> Result<Vec<u8>> {
+    let mut one_time: Vec<(KyberPreKeyId, &[u8])> = Vec::new();
+    let mut rest = one_time_records;
+    while !rest.is_empty() {
+        let (header, tail) = rest.split_at_checked(8).ok_or_else(|| {
+            SignalProtocolError::InvalidArgument(
+                "truncated one-time KEM pre-key record header".to_owned(),
+            )
+        })?;
+        let id = u32::from_be_bytes(header[0..4].try_into().expect("4 bytes"));
+        let len = u32::from_be_bytes(header[4..8].try_into().expect("4 bytes")) as usize;
+        let (public_key, tail) = tail.split_at_checked(len).ok_or_else(|| {
+            SignalProtocolError::InvalidArgument(
+                "truncated one-time KEM pre-key record body".to_owned(),
+            )
+        })?;
+        one_time.push((id.into(), public_key));
+        rest = tail;
+    }
+    Ok(pq_kem_binding(kem_signed_prekey_id.into(), kem_signed_prekey, &one_time).to_vec())
+}
+
+/// Build the canonical PQ-OMEMO2 bundle transcript (v3) that a device's ML-DSA-87
 /// identity signs (and that a verifier checks): it binds the post-quantum
-/// identity key to the classical identity key, the EC signed pre-key, and — via
-/// `kem_binding` (see `pq_kem_binding` in the protocol crate; computed by the
-/// caller, e.g. Java `PqBundle.kemBinding`) — all of the bundle's ML-KEM pre-keys.
+/// identity key to the classical identity key, the EC signed pre-key, the fixed
+/// algorithm identifiers, and — via `kem_binding` (see `PqBundle_KemBinding`) —
+/// all of the bundle's ML-KEM pre-keys.
 #[bridge_fn]
 fn PqBundle_Transcript(
     identity_key: &PublicKey,
@@ -689,10 +737,9 @@ fn PqBundle_Transcript(
 
 /// Attach a PQ-OMEMO2 hybrid identity (ML-DSA-87 public key and its signature over
 /// [`PqBundle_Transcript`]) to a pre-key bundle, together with the ML-KEM binding
-/// digest (`pq_kem_binding`; computed by the caller, e.g. Java
-/// `PqBundle.kemBinding`) recomputed from the fetched bundle, returning
+/// digest (`PqBundle_KemBinding`) recomputed from the fetched bundle, returning
 /// the augmented bundle. When present, `process_prekey_bundle` additionally
-/// verifies the signature over the v2 transcript and aborts on failure.
+/// verifies the signature over the v3 transcript and aborts on failure.
 #[bridge_fn]
 fn PreKeyBundle_WithPqIdentity(
     bundle: &PreKeyBundle,

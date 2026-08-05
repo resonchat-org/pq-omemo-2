@@ -88,9 +88,9 @@ pub use session_management::{
     message_decrypt, message_decrypt_prekey, message_decrypt_signal, message_encrypt,
 };
 pub use state::{
-    GenericSignedPreKey, KyberPreKeyId, KyberPreKeyRecord, PreKeyBundle, PreKeyBundleContent,
-    PreKeyId, PreKeyRecord, SessionRecord, SessionUsabilityRequirements, SignedPreKeyId,
-    SignedPreKeyRecord, pq_bundle_transcript, pq_kem_binding,
+    GenericSignedPreKey, KyberPreKeyId, KyberPreKeyRecord, PQ_KEM_BINDING_LEN, PreKeyBundle,
+    PreKeyBundleContent, PreKeyId, PreKeyRecord, SessionRecord, SessionUsabilityRequirements,
+    SignedPreKeyId, SignedPreKeyRecord, pq_bundle_transcript, pq_kem_binding,
 };
 pub use storage::{
     Direction, IdentityChange, IdentityKeyStore, InMemIdentityKeyStore, InMemKyberPreKeyStore,

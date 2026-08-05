@@ -14,49 +14,82 @@ use crate::{
 /// Domain-separation prefix for the monocles PQ-OMEMO2 hybrid-identity transcript
 /// (the message the device's ML-DSA-87 identity key signs / a verifier checks).
 ///
-/// v2 (this build) additionally binds the bundle's ML-KEM pre-keys via
-/// `kem_binding` (see [`pq_kem_binding`]). v1 bound only the classical identity
-/// and the EC signed pre-key, leaving the ML-KEM keys authenticated by Ed25519
-/// alone — which a quantum adversary (the very threat the hybrid identity exists
-/// to counter) can forge, so it could substitute the KEM pre-key that the entire
-/// post-quantum confidentiality rests on. v2 closes that gap; the label change
-/// makes a v1 signature fail verification here (all builds are pre-release, so no
-/// compatibility shim is provided).
-const PQ_BUNDLE_TRANSCRIPT_LABEL: &[u8] = b"monocles:omemo2:pq-bundle:v2";
+/// v2 bound the bundle's ML-KEM pre-keys via `kem_binding` (see
+/// [`pq_kem_binding`]); v1 bound only the classical identity and the EC signed
+/// pre-key, leaving the ML-KEM keys authenticated by Ed25519 alone — which a
+/// quantum adversary (the very threat the hybrid identity exists to counter) can
+/// forge, so it could substitute the KEM pre-key that the entire post-quantum
+/// confidentiality rests on.
+///
+/// v3 (this build) additionally binds the *algorithm identifiers*. v2 committed
+/// to the key bytes but not to which algorithm they belonged to, so the wire
+/// `type` attributes on `<pq-ik>`/`<kem-spk>`/`<kem-pk>` sat outside the
+/// signature. That is harmless while exactly one algorithm exists, but it
+/// pre-wires a downgrade hole for the day a second one is registered: an
+/// attacker could steer algorithm selection under an otherwise valid signature.
+/// Binding the identifiers means a future multi-algorithm verifier reading a v3
+/// transcript learns unambiguously which algorithm the signer intended, and any
+/// new algorithm necessarily requires a further transcript bump.
+///
+/// Each label change makes signatures from the previous version fail
+/// verification here. All builds are pre-release, so no compatibility shim is
+/// provided; Android, desktop and this crate deploy in lockstep.
+const PQ_BUNDLE_TRANSCRIPT_LABEL: &[u8] = b"monocles:omemo2:pq-bundle:v3";
 
 /// Domain-separation prefix for the ML-KEM binding digest (see [`pq_kem_binding`]).
-const PQ_KEM_BINDING_LABEL: &[u8] = b"monocles:omemo2:kem-binding:v1";
+///
+/// v2 widened the digest from SHA-256 to SHA3-512 and bound the KEM algorithm
+/// identifier; see [`pq_kem_binding`] for why the width matters.
+const PQ_KEM_BINDING_LABEL: &[u8] = b"monocles:omemo2:kem-binding:v2";
+
+/// The post-quantum identity signature algorithm this profile version fixes.
+/// Bound into the transcript so the signature commits to it (see
+/// [`PQ_BUNDLE_TRANSCRIPT_LABEL`]).
+const PQ_IDENTITY_ALGORITHM: &[u8] = b"ML-DSA-87";
+
+/// The KEM algorithm this profile version fixes, bound into [`pq_kem_binding`].
+const PQ_KEM_ALGORITHM: &[u8] = b"ML-KEM-1024";
+
+/// Size of the ML-KEM binding digest and its inner manifest hash.
+pub const PQ_KEM_BINDING_LEN: usize = 64;
 
 fn push_len_prefixed(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend_from_slice(&(bytes.len() as u32).to_be_bytes());
     out.extend_from_slice(bytes);
 }
 
-/// Compute the 32-byte ML-KEM binding digest that ties a bundle's post-quantum
+/// Compute the 64-byte ML-KEM binding digest that ties a bundle's post-quantum
 /// signature to *all* of its ML-KEM pre-keys.
 ///
 /// - `kem_signed_pre_key_id` / `kem_signed_pre_key_public`: the long-lived
 ///   ("last-resort") signed KEM pre-key (`<kem-spk>`), bound directly.
 /// - `one_time`: every published one-time KEM pre-key (`<kem-pk>`), in bundle
 ///   document order, as `(id, serialized_public_key)`. These are folded into a
-///   manifest hash so a single 32-byte value commits to the whole set regardless
-///   of its size; an empty set yields an all-zero manifest.
+///   manifest hash so a single value commits to the whole set regardless of its
+///   size; an empty set yields an all-zero manifest.
 ///
 /// A verifier recomputes this from the bundle it fetched. If an adversary
 /// substituted the last-resort key or *any* one-time key, the recomputed digest
 /// differs from the one the ML-DSA-87 signature covers, so verification fails —
 /// no matter which KEM pre-key the initiator later selects, because the selected
 /// key necessarily came from this same authenticated set.
+///
+/// SHA3-512, not SHA-256: an ML-DSA-87 signature offers 256-bit (NIST category
+/// 5) security, but it only ever commits to *this digest*, so a 32-byte SHA-256
+/// value capped the real strength of "the signature covers every ML-KEM pre-key"
+/// at the 128-bit birthday bound — the weak link in precisely the
+/// harvest-and-forge threat model the hybrid identity exists to counter. Keccak
+/// also matches what ML-KEM and ML-DSA use internally.
 pub fn pq_kem_binding(
     kem_signed_pre_key_id: KyberPreKeyId,
     kem_signed_pre_key_public: &[u8],
     one_time: &[(KyberPreKeyId, &[u8])],
-) -> [u8; 32] {
-    use sha2::{Digest, Sha256};
-    let manifest: [u8; 32] = if one_time.is_empty() {
-        [0u8; 32]
+) -> [u8; PQ_KEM_BINDING_LEN] {
+    use sha3::{Digest, Sha3_512};
+    let manifest: [u8; PQ_KEM_BINDING_LEN] = if one_time.is_empty() {
+        [0u8; PQ_KEM_BINDING_LEN]
     } else {
-        let mut m = Sha256::new();
+        let mut m = Sha3_512::new();
         for (id, pk) in one_time {
             m.update(u32::from(*id).to_be_bytes());
             m.update((pk.len() as u32).to_be_bytes());
@@ -64,8 +97,10 @@ pub fn pq_kem_binding(
         }
         m.finalize().into()
     };
-    let mut h = Sha256::new();
+    let mut h = Sha3_512::new();
     h.update(PQ_KEM_BINDING_LABEL);
+    h.update((PQ_KEM_ALGORITHM.len() as u32).to_be_bytes());
+    h.update(PQ_KEM_ALGORITHM);
     h.update(u32::from(kem_signed_pre_key_id).to_be_bytes());
     h.update((kem_signed_pre_key_public.len() as u32).to_be_bytes());
     h.update(kem_signed_pre_key_public);
@@ -76,10 +111,10 @@ pub fn pq_kem_binding(
 
 /// Build the canonical transcript bound by a bundle's post-quantum identity
 /// signature. It commits the post-quantum identity key to the device's classical
-/// [`IdentityKey`], its EC signed pre-key, and — via `kem_binding`
-/// ([`pq_kem_binding`]) — all of the bundle's ML-KEM pre-keys, so that an
-/// attacker who cannot forge an ML-DSA-87 signature can substitute none of them.
-/// Fields are length-prefixed and ordered to be unambiguous.
+/// [`IdentityKey`], its EC signed pre-key, the fixed algorithm identifiers, and —
+/// via `kem_binding` ([`pq_kem_binding`]) — all of the bundle's ML-KEM pre-keys,
+/// so that an attacker who cannot forge an ML-DSA-87 signature can substitute
+/// none of them. Fields are length-prefixed and ordered to be unambiguous.
 pub fn pq_bundle_transcript(
     identity_key: &IdentityKey,
     pq_identity_key: &PqIdentityKey,
@@ -91,9 +126,16 @@ pub fn pq_bundle_transcript(
     let pq_ik = pq_identity_key.serialize();
     let spk = signed_pre_key_public.serialize();
     let mut out = Vec::with_capacity(
-        PQ_BUNDLE_TRANSCRIPT_LABEL.len() + ik.len() + pq_ik.len() + spk.len() + kem_binding.len() + 40,
+        PQ_BUNDLE_TRANSCRIPT_LABEL.len()
+            + PQ_IDENTITY_ALGORITHM.len()
+            + ik.len()
+            + pq_ik.len()
+            + spk.len()
+            + kem_binding.len()
+            + 44,
     );
     out.extend_from_slice(PQ_BUNDLE_TRANSCRIPT_LABEL);
+    push_len_prefixed(&mut out, PQ_IDENTITY_ALGORITHM);
     push_len_prefixed(&mut out, &ik);
     push_len_prefixed(&mut out, &pq_ik);
     out.extend_from_slice(&u32::from(signed_pre_key_id).to_be_bytes());
@@ -256,8 +298,8 @@ pub struct PreKeyBundle {
     // establishment additionally requires this post-quantum signature to verify
     // (see `process_prekey_bundle`).
     pq_identity: Option<(PqIdentityKey, PqSignature)>,
-    // The 32-byte ML-KEM binding digest (`pq_kem_binding`) the verifier must feed
-    // into the v2 transcript. Set together with `pq_identity`; required to be
+    // The 64-byte ML-KEM binding digest (`pq_kem_binding`) the verifier must feed
+    // into the v3 transcript. Set together with `pq_identity`; required to be
     // present whenever `pq_identity` is (enforced in `process_prekey_bundle`).
     pq_kem_binding: Option<Vec<u8>>,
 }
@@ -308,10 +350,10 @@ impl PreKeyBundle {
 
     /// Attach a monocles PQ-OMEMO2 hybrid identity (ML-DSA-87 public key and its
     /// signature over [`pq_bundle_transcript`]) to this bundle, together with the
-    /// 32-byte ML-KEM binding digest ([`pq_kem_binding`]) recomputed from the
+    /// 64-byte ML-KEM binding digest ([`pq_kem_binding`]) recomputed from the
     /// bundle the verifier fetched. When present,
     /// [`crate::process_prekey_bundle`] additionally verifies the signature over
-    /// the v2 transcript and aborts on failure.
+    /// the v3 transcript and aborts on failure.
     pub fn with_pq_identity(
         mut self,
         pq_identity_key: PqIdentityKey,
@@ -548,7 +590,8 @@ mod tests {
         let hex = v.iter().map(|b| format!("{b:02x}")).collect::<String>();
         assert_eq!(
             hex,
-            "a2eb025c00c1f1ed7726d0cb96c0148621a6de11b6061724e0a9f2ac48bf712b"
+            "7f93e76279a9e5c4dffe34e20c809fb2d1ef8dafaebf26742725aa4a1eba4d0f\
+             fac892689509fa655a04fb8a6d6c0beff91f757ab714b6cb8c8cd3303c8c98f2"
         );
     }
 

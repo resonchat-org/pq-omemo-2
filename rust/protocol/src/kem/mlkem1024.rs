@@ -16,7 +16,10 @@ use super::{
 pub(crate) struct Parameters;
 
 impl super::Parameters for Parameters {
-    const KEY_TYPE: KeyType = KeyType::Kyber1024;
+    // Was `KeyType::Kyber1024`, which is a different algorithm (Round 3, not FIPS 203). It only
+    // reaches `BadKEMKeyLength`/`BadKEMCiphertextLength` error messages — serialization uses the
+    // `KeyType` stored on the key itself — so this was a mislabel in diagnostics, not on the wire.
+    const KEY_TYPE: KeyType = KeyType::MLKEM1024;
     const PUBLIC_KEY_LENGTH: usize = MlKem1024PublicKey::LENGTH;
     const SECRET_KEY_LENGTH: usize = MlKem1024PrivateKey::LENGTH;
     const CIPHERTEXT_LENGTH: usize = MlKem1024Ciphertext::LENGTH;

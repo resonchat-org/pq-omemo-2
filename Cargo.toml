@@ -69,7 +69,10 @@ libsignal-net = { path = "rust/net" }
 libsignal-net-chat = { path = "rust/net/chat" }
 libsignal-net-grpc = { path = "rust/net/grpc" }
 libsignal-node = { path = "rust/bridge/node" }
-libsignal-protocol = { path = "rust/protocol" }
+# mlkem1024: monocles PQ-OMEMO2 uses FIPS 203 ML-KEM-1024, not the Round-3 Kyber-1024 that
+# `KeyType::Kyber1024` selects. The two are NOT interoperable — Round 3 folds H(ct) into the
+# shared secret and FIPS 203 does not — so the distinction is load-bearing, not cosmetic.
+libsignal-protocol = { path = "rust/protocol", features = ["mlkem1024"] }
 libsignal-svrb = { path = "rust/svrb" }
 poksho = { path = "rust/poksho" }
 signal-crypto = { path = "rust/crypto" }
@@ -201,6 +204,7 @@ serde_json5 = "0.2.1"
 serde_with = "3.1.0"
 sha1 = "0.10"
 sha2 = "0.10"
+sha3 = "0.10"
 snow = { version = "0.10", default-features = false }
 socks5-server = "0.10.1"
 static_assertions = "1.1"

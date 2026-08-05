@@ -9,7 +9,9 @@ mod prekey;
 mod session;
 mod signed_prekey;
 
-pub use bundle::{PreKeyBundle, PreKeyBundleContent, pq_bundle_transcript, pq_kem_binding};
+pub use bundle::{
+    PQ_KEM_BINDING_LEN, PreKeyBundle, PreKeyBundleContent, pq_bundle_transcript, pq_kem_binding,
+};
 pub use kyber_prekey::{KyberPreKeyId, KyberPreKeyRecord};
 pub use prekey::{PreKeyId, PreKeyRecord};
 pub(crate) use session::{InvalidSessionError, SessionState};
