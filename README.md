@@ -59,6 +59,20 @@ Application-layer concerns — publishing/parsing the `<pq-ik>`/`<pq-sig>` bundl
 the post-quantum key to the classical identity, the never-downgrade policy, and the hybrid
 fingerprint shown to users — live in the monocles chat client, not in this library.
 
+The fork is based on upstream v0.94.1. Later upstream changes are taken selectively (the
+networking, zkgroup, message-backup and Swift/Node parts are not used by monocles):
+
+- protocol fixes, from upstream up to v0.104.0: stricter checking of pre-key messages that
+  change the identity key (`08b7ba684`, with `c230281d7` for its error type), no MAC logging on
+  decryption failure (`0dc09edf8`), the KEM `KeyType` regression guard (`6733123fc`) and the HPKE
+  invalid-input tests (`4fc7b2217`);
+- dependency security updates: `libcrux-ml-kem`/`libcrux-ml-dsa` 0.0.10 (fixed
+  `libcrux-secrets` constant-time select on aarch64, RUSTSEC-2026-0212, and `libcrux-sha3`,
+  RUSTSEC-2026-0207/-0208), SPQR v1.6.0, `hpke-rs` 0.7 (with upstream's provider adaptation from
+  `44a6dd8fc`), and patch updates of `rustls`, `h2`, `crossbeam-epoch`, `anyhow` and `memmap2`.
+  Upstream's RustCrypto major-version migration (`sha2` 0.11, `hkdf`/`hmac` 0.13,
+  `curve25519-dalek` 5) is not taken.
+
 [`libcrux-ml-dsa`]: https://crates.io/crates/libcrux-ml-dsa
 
 [Double Ratchet algorithm]: https://signal.org/docs/
