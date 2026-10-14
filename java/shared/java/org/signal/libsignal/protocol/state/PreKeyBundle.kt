@@ -135,18 +135,25 @@ public class PreKeyBundle : NativeHandleGuard.SimpleOwner {
 
   /**
    * Return a copy of this bundle augmented with a monocles PQ-OMEMO2 hybrid
-   * identity: the ML-DSA-87 public key and its signature over the bundle
-   * transcript. When present, session establishment additionally requires this
-   * post-quantum signature to verify (see `process_prekey_bundle`).
+   * identity: the ML-DSA-87 public key, its signature over the v4 bundle
+   * transcript, and the classical identity key's signature over the same
+   * transcript. Session establishment then requires BOTH signatures to verify
+   * (see `process_prekey_bundle`).
    *
    * @param pqIdentityKey the serialized ML-DSA-87 public key
    * @param pqSignature the ML-DSA-87 signature over [org.signal.libsignal.protocol.pqid.PqBundle.transcript]
+   * @param ikSignature the 64-byte XEdDSA signature by the classical identity key over the same transcript
    * @param kemBinding the ML-KEM binding digest ([org.signal.libsignal.protocol.pqid.PqBundle.kemBinding])
-   *   recomputed from the fetched bundle; the v2 transcript covers it
+   *   recomputed from the fetched bundle; the v4 transcript covers it
    */
-  public fun withPqIdentity(pqIdentityKey: ByteArray, pqSignature: ByteArray, kemBinding: ByteArray): PreKeyBundle =
+  public fun withPqIdentity(
+    pqIdentityKey: ByteArray,
+    pqSignature: ByteArray,
+    ikSignature: ByteArray,
+    kemBinding: ByteArray,
+  ): PreKeyBundle =
     guardedMapChecked { handle ->
-      PreKeyBundle(Native.PreKeyBundle_WithPqIdentity(handle, pqIdentityKey, pqSignature, kemBinding))
+      PreKeyBundle(Native.PreKeyBundle_WithPqIdentity(handle, pqIdentityKey, pqSignature, ikSignature, kemBinding))
     }
 }
 

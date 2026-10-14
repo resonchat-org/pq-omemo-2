@@ -31,11 +31,13 @@ public final class PqBundle {
   }
 
   /**
-   * Build the canonical v3 transcript that a device's {@link PqIdentityKeyPair} signs (and that
-   * {@code process_prekey_bundle} verifies). It binds the post-quantum identity key to the classical
-   * {@link IdentityKey}, the EC signed pre-key, the fixed algorithm identifiers, and — via {@code
-   * kemBinding} ({@link #kemBinding}) — all of the bundle's ML-KEM pre-keys, so a holder of the
-   * pinned PQ identity cannot have any of those substituted without breaking ML-DSA-87.
+   * Build the canonical v4 transcript that a device signs with BOTH its {@link PqIdentityKeyPair}
+   * and its classical identity key (and that {@code process_prekey_bundle} verifies with both). It
+   * binds the post-quantum identity key to the classical {@link IdentityKey}, the EC signed
+   * pre-key, the fixed algorithm identifiers, and — via {@code kemBinding} ({@link #kemBinding}) —
+   * all of the bundle's ML-KEM pre-keys. The ML-DSA-87 signature stops a quantum adversary from
+   * substituting any of those; the classical signature stops anyone without the device's
+   * classical private key from attaching a post-quantum identity of their own.
    *
    * @param identityKey the device's classical identity key
    * @param pqIdentityKey the serialized ML-DSA-87 public key
@@ -56,6 +58,35 @@ public final class PqBundle {
               Native.PqBundle_Transcript(
                   ikGuard.nativeHandle(),
                   pqIdentityKey,
+                  signedPreKeyId,
+                  spkGuard.nativeHandle(),
+                  kemBinding));
+    }
+  }
+
+  /**
+   * Verify both signatures over a bundle's v4 transcript: the ML-DSA-87 {@code pqSignature} by
+   * {@code pqIdentityKey} and the XEdDSA {@code ikSignature} by {@code identityKey}. This is the
+   * same check {@code process_prekey_bundle} performs, for verification paths outside session
+   * establishment (out-of-band pin reconciliation). Malformed keys or signatures yield false.
+   */
+  public static boolean verify(
+      IdentityKey identityKey,
+      byte[] pqIdentityKey,
+      byte[] pqSignature,
+      byte[] ikSignature,
+      int signedPreKeyId,
+      ECPublicKey signedPreKey,
+      byte[] kemBinding) {
+    try (NativeHandleGuard ikGuard = new NativeHandleGuard(identityKey.getPublicKey());
+        NativeHandleGuard spkGuard = new NativeHandleGuard(signedPreKey)) {
+      return filterExceptions(
+          () ->
+              Native.PqBundle_Verify(
+                  ikGuard.nativeHandle(),
+                  pqIdentityKey,
+                  pqSignature,
+                  ikSignature,
                   signedPreKeyId,
                   spkGuard.nativeHandle(),
                   kemBinding));

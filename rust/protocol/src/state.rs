@@ -10,7 +10,8 @@ mod session;
 mod signed_prekey;
 
 pub use bundle::{
-    PQ_KEM_BINDING_LEN, PreKeyBundle, PreKeyBundleContent, pq_bundle_transcript, pq_kem_binding,
+    PQ_IK_SIGNATURE_LEN, PQ_KEM_BINDING_LEN, PreKeyBundle, PreKeyBundleContent, pq_bundle_transcript,
+    pq_bundle_verify, pq_kem_binding,
 };
 pub use kyber_prekey::{KyberPreKeyId, KyberPreKeyRecord};
 pub use prekey::{PreKeyId, PreKeyRecord};

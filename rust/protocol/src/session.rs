@@ -230,32 +230,35 @@ pub async fn process_prekey_bundle<R: Rng + CryptoRng>(
     }
 
     // monocles PQ-OMEMO2 hybrid identity: when the bundle carries a post-quantum
-    // identity, the ML-DSA-87 signature over the bundle transcript MUST also
-    // verify. Combined with the classical Ed25519 checks above, forging a bundle
-    // (and thus actively MITM-ing this handshake) requires breaking BOTH Ed25519
-    // and ML-DSA-87. The post-quantum key is pinned to the classical identity at
-    // the application/trust layer; whether a missing PQ identity is tolerated is
-    // an application-policy decision (never-downgrade), enforced above this layer.
+    // identity, the v4 transcript MUST verify under BOTH the ML-DSA-87 key and
+    // the classical identity key (see `pq_bundle_verify`). Combined with the
+    // Ed25519 checks above, forging a bundle requires breaking both Ed25519 and
+    // ML-DSA-87, and attaching a foreign PQ-IK to genuine classical material
+    // requires the device's classical private key. The post-quantum key is pinned
+    // to the classical identity at the application/trust layer; whether a missing
+    // PQ identity is tolerated is an application-policy decision (never-downgrade),
+    // enforced above this layer.
     if let Some((pq_identity_key, pq_signature)) = bundle.pq_identity() {
-        // v3 transcript also binds the bundle's ML-KEM pre-keys via the
-        // caller-supplied binding digest (recomputed from the fetched bundle).
-        // A PQ identity without its KEM binding is a malformed input — refuse it
-        // rather than silently falling back to the weaker v1 coverage. The length
-        // is checked explicitly so that a caller still computing the old 32-byte
-        // SHA-256 digest fails here, with a clear error, rather than as an opaque
-        // signature mismatch.
+        // The transcript binds the bundle's ML-KEM pre-keys via the caller-supplied
+        // binding digest (recomputed from the fetched bundle). A missing binding or
+        // IK signature is malformed input; `pq_bundle_verify` also refuses a value
+        // of the wrong length, so a caller still computing an old-format digest
+        // fails here rather than verifying weaker coverage.
         let kem_binding = bundle
             .pq_kem_binding()
-            .filter(|b| b.len() == crate::state::PQ_KEM_BINDING_LEN)
             .ok_or(SignalProtocolError::SignatureValidationFailed)?;
-        let transcript = crate::state::pq_bundle_transcript(
+        let ik_signature = bundle
+            .pq_ik_signature()
+            .ok_or(SignalProtocolError::SignatureValidationFailed)?;
+        if !crate::state::pq_bundle_verify(
             their_identity_key,
             pq_identity_key,
+            pq_signature,
+            ik_signature,
             bundle.signed_pre_key_id()?,
             &bundle.signed_pre_key_public()?,
             kem_binding,
-        );
-        if !pq_identity_key.verify(&transcript, pq_signature) {
+        ) {
             return Err(SignalProtocolError::SignatureValidationFailed);
         }
     }

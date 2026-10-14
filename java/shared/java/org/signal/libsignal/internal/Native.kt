@@ -771,6 +771,13 @@ internal object Native {
   public external fun PqBundle_KemBinding(kemSignedPrekeyId: Int, kemSignedPrekey: ByteArray, oneTimeRecords: ByteArray): ByteArray
   @JvmStatic @Throws(Exception::class)
   public external fun PqBundle_Transcript(identityKey: ObjectHandle, pqIdentityKey: ByteArray, signedPrekeyId: Int, signedPrekey: ObjectHandle, kemBinding: ByteArray): ByteArray
+  @JvmStatic @Throws(Exception::class)
+  public external fun PqBundle_Verify(identityKey: ObjectHandle, pqIdentityKey: ByteArray, pqSignature: ByteArray, ikSignature: ByteArray, signedPrekeyId: Int, signedPrekey: ObjectHandle, kemBinding: ByteArray): Boolean
+
+  @JvmStatic @Throws(Exception::class)
+  public external fun PqAuth_Transcript(senderJid: String, senderDeviceId: Int, senderIdentityKey: ObjectHandle, senderPqIdentityKey: ByteArray, entries: ByteArray): ByteArray
+  @JvmStatic @Throws(Exception::class)
+  public external fun PqAuth_Verify(senderJid: String, senderDeviceId: Int, senderIdentityKey: ObjectHandle, senderPqIdentityKey: ByteArray, pqSignature: ByteArray, ikSignature: ByteArray, entries: ByteArray): Boolean
 
   @JvmStatic
   public external fun PqIdentityKeyPair_Generate(): ByteArray
@@ -809,7 +816,7 @@ internal object Native {
   @JvmStatic @Throws(Exception::class)
   public external fun PreKeyBundle_New(registrationId: Int, deviceId: Int, prekeyId: Int, prekey: ObjectHandle, signedPrekeyId: Int, signedPrekey: ObjectHandle, signedPrekeySignature: ByteArray, identityKey: ObjectHandle, kyberPrekeyId: Int, kyberPrekey: ObjectHandle, kyberPrekeySignature: ByteArray): ObjectHandle
   @JvmStatic @Throws(Exception::class)
-  public external fun PreKeyBundle_WithPqIdentity(bundle: ObjectHandle, pqIdentityKey: ByteArray, pqSignature: ByteArray, kemBinding: ByteArray): ObjectHandle
+  public external fun PreKeyBundle_WithPqIdentity(bundle: ObjectHandle, pqIdentityKey: ByteArray, pqSignature: ByteArray, ikSignature: ByteArray, kemBinding: ByteArray): ObjectHandle
 
   @JvmStatic @Throws(Exception::class)
   public external fun PreKeyRecord_Deserialize(data: ByteArray): ObjectHandle

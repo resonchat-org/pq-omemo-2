@@ -711,11 +711,11 @@ fn PqBundle_KemBinding(
     Ok(pq_kem_binding(kem_signed_prekey_id.into(), kem_signed_prekey, &one_time).to_vec())
 }
 
-/// Build the canonical PQ-OMEMO2 bundle transcript (v3) that a device's ML-DSA-87
-/// identity signs (and that a verifier checks): it binds the post-quantum
-/// identity key to the classical identity key, the EC signed pre-key, the fixed
-/// algorithm identifiers, and — via `kem_binding` (see `PqBundle_KemBinding`) —
-/// all of the bundle's ML-KEM pre-keys.
+/// Build the canonical PQ-OMEMO2 bundle transcript (v4) that a device signs with
+/// BOTH its ML-DSA-87 identity and its classical identity key (and that a verifier
+/// checks with both): it binds the post-quantum identity key to the classical
+/// identity key, the EC signed pre-key, the fixed algorithm identifiers, and — via
+/// `kem_binding` (see `PqBundle_KemBinding`) — all of the bundle's ML-KEM pre-keys.
 #[bridge_fn]
 fn PqBundle_Transcript(
     identity_key: &PublicKey,
@@ -735,23 +735,155 @@ fn PqBundle_Transcript(
     ))
 }
 
-/// Attach a PQ-OMEMO2 hybrid identity (ML-DSA-87 public key and its signature over
-/// [`PqBundle_Transcript`]) to a pre-key bundle, together with the ML-KEM binding
+/// Verify both signatures over a bundle's v4 transcript — the ML-DSA-87
+/// `pq_signature` and the classical `ik_signature` — exactly as
+/// `process_prekey_bundle` does. For verification paths outside session
+/// establishment (out-of-band pin reconciliation), so that they cannot check one
+/// signature and forget the other. Malformed keys or signatures yield `false`.
+#[bridge_fn]
+fn PqBundle_Verify(
+    identity_key: &PublicKey,
+    pq_identity_key: &[u8],
+    pq_signature: &[u8],
+    ik_signature: &[u8],
+    signed_prekey_id: u32,
+    signed_prekey: &PublicKey,
+    kem_binding: &[u8],
+) -> bool {
+    let (Ok(pq_identity_key), Ok(pq_signature)) = (
+        PqIdentityKey::deserialize(pq_identity_key),
+        PqSignature::deserialize(pq_signature),
+    ) else {
+        return false;
+    };
+    pq_bundle_verify(
+        &IdentityKey::new(*identity_key),
+        &pq_identity_key,
+        &pq_signature,
+        ik_signature,
+        signed_prekey_id.into(),
+        signed_prekey,
+        kem_binding,
+    )
+}
+
+/// Build the PQ-OMEMO2 handshake-authentication transcript (`<pq-auth>`) that an
+/// initiator signs with its ML-DSA-87 identity, and that a receiver recomputes
+/// before processing a pre-key message. See `pq_kex_auth_transcript`.
+///
+/// `entries` is the concatenation of `u32_be(len(jid)) || jid (UTF-8) ||
+/// u32_be(rid) || u32_be(len(msg)) || msg` for every `<key kex='true'>` of the
+/// stanza, in any order — the transcript sorts them. As with
+/// `PqBundle_KemBinding`, callers only serialise; the layout lives solely here.
+#[bridge_fn]
+fn PqAuth_Transcript(
+    sender_jid: String,
+    sender_device_id: u32,
+    sender_identity_key: &PublicKey,
+    sender_pq_identity_key: &[u8],
+    entries: &[u8],
+) -> Result<Vec<u8>> {
+    let parsed = parse_kex_auth_entries(entries)?;
+    let entries = kex_auth_entries(&parsed);
+    let sender_pq_identity_key = PqIdentityKey::deserialize(sender_pq_identity_key)?;
+    Ok(pq_kex_auth_transcript(
+        &sender_jid,
+        sender_device_id,
+        &IdentityKey::new(*sender_identity_key),
+        &sender_pq_identity_key,
+        &entries,
+    ))
+}
+
+/// Verify a PQ-OMEMO2 `<pq-auth>`: both the ML-DSA-87 and the classical identity key's
+/// signature over the handshake transcript. The single verification routine for every
+/// client (see `pq_kex_auth_verify`). `entries` is encoded as for `PqAuth_Transcript`;
+/// malformed keys or signatures yield `false`.
+#[bridge_fn]
+fn PqAuth_Verify(
+    sender_jid: String,
+    sender_device_id: u32,
+    sender_identity_key: &PublicKey,
+    sender_pq_identity_key: &[u8],
+    pq_signature: &[u8],
+    ik_signature: &[u8],
+    entries: &[u8],
+) -> Result<bool> {
+    let parsed = parse_kex_auth_entries(entries)?;
+    let entries = kex_auth_entries(&parsed);
+    Ok(pq_kex_auth_verify(
+        &sender_jid,
+        sender_device_id,
+        &IdentityKey::new(*sender_identity_key),
+        sender_pq_identity_key,
+        pq_signature,
+        ik_signature,
+        &entries,
+    ))
+}
+
+/// Decode the flat `u32_be(len(jid)) || jid || u32_be(rid) || u32_be(len(msg)) || msg`
+/// records the Java side serialises for `PqAuth_Transcript` / `PqAuth_Verify`.
+fn parse_kex_auth_entries(mut rest: &[u8]) -> Result<Vec<(&str, u32, &[u8])>> {
+    fn take<'a>(rest: &mut &'a [u8], n: usize, what: &str) -> Result<&'a [u8]> {
+        let (head, tail) = rest.split_at_checked(n).ok_or_else(|| {
+            SignalProtocolError::InvalidArgument(format!("truncated kex-auth entry {what}"))
+        })?;
+        *rest = tail;
+        Ok(head)
+    }
+    fn take_u32(rest: &mut &[u8], what: &str) -> Result<u32> {
+        Ok(u32::from_be_bytes(
+            take(rest, 4, what)?.try_into().expect("4 bytes"),
+        ))
+    }
+    let mut parsed = Vec::new();
+    while !rest.is_empty() {
+        let jid_len = take_u32(&mut rest, "jid length")? as usize;
+        let jid = std::str::from_utf8(take(&mut rest, jid_len, "jid")?).map_err(|_| {
+            SignalProtocolError::InvalidArgument("kex-auth entry jid is not UTF-8".to_owned())
+        })?;
+        let rid = take_u32(&mut rest, "rid")?;
+        let msg_len = take_u32(&mut rest, "message length")? as usize;
+        let msg = take(&mut rest, msg_len, "message")?;
+        parsed.push((jid, rid, msg));
+    }
+    Ok(parsed)
+}
+
+fn kex_auth_entries<'a>(parsed: &'a [(&'a str, u32, &'a [u8])]) -> Vec<KexAuthEntry<'a>> {
+    parsed
+        .iter()
+        .map(|(jid, rid, msg)| KexAuthEntry {
+            recipient_jid: jid,
+            recipient_device_id: *rid,
+            prekey_message: msg,
+        })
+        .collect()
+}
+
+/// Attach a PQ-OMEMO2 hybrid identity (ML-DSA-87 public key, its signature over
+/// [`PqBundle_Transcript`], and the classical identity key's XEdDSA signature over
+/// the same transcript) to a pre-key bundle, together with the ML-KEM binding
 /// digest (`PqBundle_KemBinding`) recomputed from the fetched bundle, returning
-/// the augmented bundle. When present, `process_prekey_bundle` additionally
-/// verifies the signature over the v3 transcript and aborts on failure.
+/// the augmented bundle. `process_prekey_bundle` then verifies both signatures
+/// over the v4 transcript and aborts on failure.
 #[bridge_fn]
 fn PreKeyBundle_WithPqIdentity(
     bundle: &PreKeyBundle,
     pq_identity_key: &[u8],
     pq_signature: &[u8],
+    ik_signature: &[u8],
     kem_binding: &[u8],
 ) -> Result<PreKeyBundle> {
     let pq_identity_key = PqIdentityKey::deserialize(pq_identity_key)?;
     let pq_signature = PqSignature::deserialize(pq_signature)?;
-    Ok(bundle
-        .clone()
-        .with_pq_identity(pq_identity_key, pq_signature, kem_binding.to_vec()))
+    Ok(bundle.clone().with_pq_identity(
+        pq_identity_key,
+        pq_signature,
+        ik_signature.to_vec(),
+        kem_binding.to_vec(),
+    ))
 }
 
 bridge_deserialize!(SignedPreKeyRecord::deserialize);

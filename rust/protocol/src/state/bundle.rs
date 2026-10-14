@@ -21,7 +21,7 @@ use crate::{
 /// forge, so it could substitute the KEM pre-key that the entire post-quantum
 /// confidentiality rests on.
 ///
-/// v3 (this build) additionally binds the *algorithm identifiers*. v2 committed
+/// v3 additionally binds the *algorithm identifiers*. v2 committed
 /// to the key bytes but not to which algorithm they belonged to, so the wire
 /// `type` attributes on `<pq-ik>`/`<kem-spk>`/`<kem-pk>` sat outside the
 /// signature. That is harmless while exactly one algorithm exists, but it
@@ -31,10 +31,26 @@ use crate::{
 /// transcript learns unambiguously which algorithm the signer intended, and any
 /// new algorithm necessarily requires a further transcript bump.
 ///
+/// v4 (this build) is signed by BOTH identity keys. Up to v3 only the ML-DSA-87
+/// key signed the transcript: the post-quantum key vouched for the classical
+/// one, but nothing classical vouched for the post-quantum one. Anyone able to
+/// serve a bundle (a malicious server, today, with no quantum computer) could
+/// therefore re-publish a device's genuine `IK`, EC and KEM pre-keys and their
+/// genuine Ed25519 signatures next to a `PQ-IK` of its own and a valid
+/// `<pq-sig>` under it. The verifier would pin that foreign `PQ-IK`, and once a
+/// quantum computer exists the attacker could forge Ed25519 and substitute
+/// bundles that match the pin — defeating the hybrid identity for every contact
+/// that was not verified out of band. v4 adds an XEdDSA signature by `IK` over
+/// the same transcript ([`pq_bundle_verify`]), so planting a `PQ-IK` requires
+/// the device's classical private key.
+///
 /// Each label change makes signatures from the previous version fail
 /// verification here. All builds are pre-release, so no compatibility shim is
 /// provided; Android, desktop and this crate deploy in lockstep.
-const PQ_BUNDLE_TRANSCRIPT_LABEL: &[u8] = b"monocles:omemo2:pq-bundle:v3";
+const PQ_BUNDLE_TRANSCRIPT_LABEL: &[u8] = b"monocles:omemo2:pq-bundle:v4";
+
+/// Length of the classical (XEdDSA) identity-key signature over the transcript.
+pub const PQ_IK_SIGNATURE_LEN: usize = 64;
 
 /// Domain-separation prefix for the ML-KEM binding digest (see [`pq_kem_binding`]).
 ///
@@ -144,6 +160,44 @@ pub fn pq_bundle_transcript(
     out
 }
 
+/// Verify both signatures a v4 bundle transcript carries: the ML-DSA-87
+/// signature by `pq_identity_key` and the XEdDSA signature by the classical
+/// `identity_key`, over the same transcript.
+///
+/// This is the single verification routine for a hybrid identity: session
+/// establishment ([`crate::process_prekey_bundle`]), and the applications'
+/// out-of-band pin reconciliation, both go through it so that no path can check
+/// one signature and forget the other. `kem_binding` must be the digest the
+/// verifier recomputed from the bundle it fetched ([`pq_kem_binding`]); a value
+/// of the wrong length is refused outright.
+pub fn pq_bundle_verify(
+    identity_key: &IdentityKey,
+    pq_identity_key: &PqIdentityKey,
+    pq_signature: &PqSignature,
+    ik_signature: &[u8],
+    signed_pre_key_id: SignedPreKeyId,
+    signed_pre_key_public: &PublicKey,
+    kem_binding: &[u8],
+) -> bool {
+    if kem_binding.len() != PQ_KEM_BINDING_LEN || ik_signature.len() != PQ_IK_SIGNATURE_LEN {
+        return false;
+    }
+    let transcript = pq_bundle_transcript(
+        identity_key,
+        pq_identity_key,
+        signed_pre_key_id,
+        signed_pre_key_public,
+        kem_binding,
+    );
+    // Evaluate both, not short-circuit: no observable difference between "the
+    // classical half failed" and "the post-quantum half failed".
+    let pq_ok = pq_identity_key.verify(&transcript, pq_signature);
+    let ik_ok = identity_key
+        .public_key()
+        .verify_signature(&transcript, ik_signature);
+    pq_ok & ik_ok
+}
+
 #[derive(Clone)]
 struct SignedPreKey {
     id: SignedPreKeyId,
@@ -195,18 +249,20 @@ pub struct PreKeyBundleContent {
     pub kyber_pre_key_public: Option<kem::PublicKey>,
     pub kyber_pre_key_signature: Option<Vec<u8>>,
     // Optional monocles PQ-OMEMO2 hybrid identity (ML-DSA-87): the post-quantum
-    // identity public key and its signature over pq_bundle_transcript(...), plus
-    // the ML-KEM binding digest the v2 transcript covers.
+    // identity public key, its signature over pq_bundle_transcript(...), the
+    // classical identity key's XEdDSA signature over the same transcript, plus
+    // the ML-KEM binding digest the transcript covers.
     pub pq_identity_key: Option<PqIdentityKey>,
     pub pq_signature: Option<PqSignature>,
+    pub pq_ik_signature: Option<Vec<u8>>,
     pub pq_kem_binding: Option<Vec<u8>>,
 }
 
 impl From<PreKeyBundle> for PreKeyBundleContent {
     fn from(bundle: PreKeyBundle) -> Self {
-        let (pq_identity_key, pq_signature) = match bundle.pq_identity {
-            Some((key, sig)) => (Some(key), Some(sig)),
-            None => (None, None),
+        let (pq_identity_key, pq_signature, pq_ik_signature) = match bundle.pq_identity {
+            Some((key, sig, ik_sig)) => (Some(key), Some(sig), Some(ik_sig)),
+            None => (None, None, None),
         };
         let pq_kem_binding = bundle.pq_kem_binding;
         Self {
@@ -223,6 +279,7 @@ impl From<PreKeyBundle> for PreKeyBundleContent {
             kyber_pre_key_signature: Some(bundle.kyber_pre_key.signature),
             pq_identity_key,
             pq_signature,
+            pq_ik_signature,
             pq_kem_binding,
         }
     }
@@ -270,16 +327,22 @@ impl TryFrom<PreKeyBundleContent> for PreKeyBundle {
                 SignalProtocolError::InvalidArgument("identity_key is required".to_string())
             })?,
         )?;
-        // Re-attach the optional PQ identity if all parts are present.
+        // Re-attach the optional PQ identity if all parts are present. A partial
+        // PQ identity is malformed and refused rather than silently dropped:
+        // dropping it would hand the caller a bundle that looks classical-only.
         match (
             content.pq_identity_key,
             content.pq_signature,
+            content.pq_ik_signature,
             content.pq_kem_binding,
         ) {
-            (Some(key), Some(sig), Some(binding)) => {
-                Ok(bundle.with_pq_identity(key, sig, binding))
+            (Some(key), Some(sig), Some(ik_sig), Some(binding)) => {
+                Ok(bundle.with_pq_identity(key, sig, ik_sig, binding))
             }
-            _ => Ok(bundle),
+            (None, None, None, None) => Ok(bundle),
+            _ => Err(SignalProtocolError::InvalidArgument(
+                "incomplete PQ identity".to_string(),
+            )),
         }
     }
 }
@@ -294,12 +357,12 @@ pub struct PreKeyBundle {
     identity_key: IdentityKey,
     kyber_pre_key: KyberPreKey,
     // Optional monocles PQ-OMEMO2 hybrid identity: (ML-DSA-87 public key, its
-    // signature over `pq_bundle_transcript`). When present, session
-    // establishment additionally requires this post-quantum signature to verify
-    // (see `process_prekey_bundle`).
-    pq_identity: Option<(PqIdentityKey, PqSignature)>,
+    // signature over `pq_bundle_transcript`, the classical identity key's XEdDSA
+    // signature over the same transcript). When present, session establishment
+    // additionally requires BOTH signatures to verify (see `process_prekey_bundle`).
+    pq_identity: Option<(PqIdentityKey, PqSignature, Vec<u8>)>,
     // The 64-byte ML-KEM binding digest (`pq_kem_binding`) the verifier must feed
-    // into the v3 transcript. Set together with `pq_identity`; required to be
+    // into the v4 transcript. Set together with `pq_identity`; required to be
     // present whenever `pq_identity` is (enforced in `process_prekey_bundle`).
     pq_kem_binding: Option<Vec<u8>>,
 }
@@ -348,26 +411,34 @@ impl PreKeyBundle {
         })
     }
 
-    /// Attach a monocles PQ-OMEMO2 hybrid identity (ML-DSA-87 public key and its
-    /// signature over [`pq_bundle_transcript`]) to this bundle, together with the
-    /// 64-byte ML-KEM binding digest ([`pq_kem_binding`]) recomputed from the
-    /// bundle the verifier fetched. When present,
-    /// [`crate::process_prekey_bundle`] additionally verifies the signature over
-    /// the v3 transcript and aborts on failure.
+    /// Attach a monocles PQ-OMEMO2 hybrid identity (ML-DSA-87 public key, its
+    /// signature over [`pq_bundle_transcript`], and the classical identity key's
+    /// XEdDSA signature over the same transcript) to this bundle, together with
+    /// the 64-byte ML-KEM binding digest ([`pq_kem_binding`]) recomputed from
+    /// the bundle the verifier fetched. When present,
+    /// [`crate::process_prekey_bundle`] additionally verifies both signatures
+    /// over the v4 transcript ([`pq_bundle_verify`]) and aborts on failure.
     pub fn with_pq_identity(
         mut self,
         pq_identity_key: PqIdentityKey,
         pq_signature: PqSignature,
+        ik_signature: Vec<u8>,
         kem_binding: Vec<u8>,
     ) -> Self {
-        self.pq_identity = Some((pq_identity_key, pq_signature));
+        self.pq_identity = Some((pq_identity_key, pq_signature, ik_signature));
         self.pq_kem_binding = Some(kem_binding);
         self
     }
 
     /// The bundle's post-quantum identity key and signature, if present.
     pub fn pq_identity(&self) -> Option<(&PqIdentityKey, &PqSignature)> {
-        self.pq_identity.as_ref().map(|(key, sig)| (key, sig))
+        self.pq_identity.as_ref().map(|(key, sig, _)| (key, sig))
+    }
+
+    /// The classical identity key's signature over the transcript, if a PQ
+    /// identity is attached.
+    pub fn pq_ik_signature(&self) -> Option<&[u8]> {
+        self.pq_identity.as_ref().map(|(_, _, ik_sig)| ik_sig.as_slice())
     }
 
     /// The bundle's ML-KEM binding digest, if a PQ identity is attached.
@@ -377,12 +448,12 @@ impl PreKeyBundle {
 
     /// The serialized ML-DSA-87 identity public key, if present (for bridging).
     pub fn pq_identity_key(&self) -> Result<Option<Box<[u8]>>> {
-        Ok(self.pq_identity.as_ref().map(|(key, _)| key.serialize()))
+        Ok(self.pq_identity.as_ref().map(|(key, _, _)| key.serialize()))
     }
 
     /// The serialized ML-DSA-87 bundle signature, if present (for bridging).
     pub fn pq_signature(&self) -> Result<Option<Box<[u8]>>> {
-        Ok(self.pq_identity.as_ref().map(|(_, sig)| sig.serialize()))
+        Ok(self.pq_identity.as_ref().map(|(_, sig, _)| sig.serialize()))
     }
 
     pub fn registration_id(&self) -> Result<u32> {
@@ -475,21 +546,46 @@ mod tests {
         pq_kem_binding(1u32.into(), &[7u8; 32], &[]).to_vec()
     }
 
-    // Mirrors the verification performed in `process_prekey_bundle`: recompute the
-    // v2 transcript from the bundle (including its stored KEM binding) and check
-    // the ML-DSA-87 signature.
+    // What a publishing device does: sign the v4 transcript with BOTH keys.
+    fn sign_both<R: rand::Rng + rand::CryptoRng>(
+        identity: &IdentityKeyPair,
+        pq: &PqIdentityKeyPair,
+        spk: &KeyPair,
+        binding: &[u8],
+        rng: &mut R,
+    ) -> (PqSignature, Vec<u8>) {
+        let transcript = pq_bundle_transcript(
+            identity.identity_key(),
+            &pq.public_key(),
+            7u32.into(),
+            &spk.public_key,
+            binding,
+        );
+        let pq_sig = pq.sign(&transcript, rng).expect("sign");
+        let ik_sig = identity
+            .private_key()
+            .calculate_signature(&transcript, rng)
+            .expect("ik sign")
+            .to_vec();
+        (pq_sig, ik_sig)
+    }
+
+    // Mirrors the verification performed in `process_prekey_bundle`.
     fn pq_verify(bundle: &PreKeyBundle) -> bool {
-        match (bundle.pq_identity(), bundle.pq_kem_binding()) {
-            (Some((pq_key, pq_sig)), Some(binding)) => {
-                let transcript = pq_bundle_transcript(
-                    bundle.identity_key().unwrap(),
-                    pq_key,
-                    bundle.signed_pre_key_id().unwrap(),
-                    &bundle.signed_pre_key_public().unwrap(),
-                    binding,
-                );
-                pq_key.verify(&transcript, pq_sig)
-            }
+        match (
+            bundle.pq_identity(),
+            bundle.pq_ik_signature(),
+            bundle.pq_kem_binding(),
+        ) {
+            (Some((pq_key, pq_sig)), Some(ik_sig), Some(binding)) => pq_bundle_verify(
+                bundle.identity_key().unwrap(),
+                pq_key,
+                pq_sig,
+                ik_sig,
+                bundle.signed_pre_key_id().unwrap(),
+                &bundle.signed_pre_key_public().unwrap(),
+                binding,
+            ),
             _ => false,
         }
     }
@@ -500,20 +596,12 @@ mod tests {
         let identity = IdentityKeyPair::generate(&mut rng);
         let spk = KeyPair::generate(&mut rng);
         let pq = PqIdentityKeyPair::generate(&mut rng);
-
         let binding = sample_binding();
-        let transcript = pq_bundle_transcript(
-            identity.identity_key(),
-            &pq.public_key(),
-            7u32.into(),
-            &spk.public_key,
-            &binding,
-        );
-        let pq_sig = pq.sign(&transcript, &mut rng).expect("sign");
+        let (pq_sig, ik_sig) = sign_both(&identity, &pq, &spk, &binding, &mut rng);
 
         let plain = sample_bundle(&identity, &spk, 7, &mut rng);
         assert!(plain.pq_identity().is_none());
-        let bundle = plain.with_pq_identity(pq.public_key(), pq_sig, binding);
+        let bundle = plain.with_pq_identity(pq.public_key(), pq_sig, ik_sig, binding);
         assert!(bundle.pq_identity().is_some());
         assert!(pq_verify(&bundle), "valid PQ identity bundle must verify");
     }
@@ -524,22 +612,14 @@ mod tests {
         let identity = IdentityKeyPair::generate(&mut rng);
         let spk = KeyPair::generate(&mut rng);
         let pq = PqIdentityKeyPair::generate(&mut rng);
-
-        // Sign a transcript for the genuine signed pre-key...
         let binding = sample_binding();
-        let transcript = pq_bundle_transcript(
-            identity.identity_key(),
-            &pq.public_key(),
-            7u32.into(),
-            &spk.public_key,
-            &binding,
-        );
-        let pq_sig = pq.sign(&transcript, &mut rng).expect("sign");
+        // Sign a transcript for the genuine signed pre-key...
+        let (pq_sig, ik_sig) = sign_both(&identity, &pq, &spk, &binding, &mut rng);
 
         // ...but ship a bundle whose signed pre-key was swapped by an attacker.
         let attacker_spk = KeyPair::generate(&mut rng);
         let tampered = sample_bundle(&identity, &attacker_spk, 7, &mut rng)
-            .with_pq_identity(pq.public_key(), pq_sig, binding);
+            .with_pq_identity(pq.public_key(), pq_sig, ik_sig, binding);
         assert!(
             !pq_verify(&tampered),
             "swapped signed pre-key must fail PQ verification"
@@ -552,9 +632,67 @@ mod tests {
         let identity = IdentityKeyPair::generate(&mut rng);
         let spk = KeyPair::generate(&mut rng);
         let pq = PqIdentityKeyPair::generate(&mut rng);
-
         // Sign over the genuine KEM binding...
         let binding = sample_binding();
+        let (pq_sig, ik_sig) = sign_both(&identity, &pq, &spk, &binding, &mut rng);
+
+        // ...but attach a bundle whose KEM keys (hence binding) were swapped: the
+        // harvest-and-forge substitution the KEM binding exists to catch.
+        let attacker_binding = pq_kem_binding(1u32.into(), &[42u8; 32], &[]).to_vec();
+        assert_ne!(binding, attacker_binding);
+        let tampered = sample_bundle(&identity, &spk, 7, &mut rng).with_pq_identity(
+            pq.public_key(),
+            pq_sig,
+            ik_sig,
+            attacker_binding,
+        );
+        assert!(
+            !pq_verify(&tampered),
+            "swapped ML-KEM binding must fail PQ verification"
+        );
+    }
+
+    // The attack v4 exists to stop: re-publish a device's genuine classical
+    // material next to a PQ identity the attacker controls. The attacker can make
+    // a valid ML-DSA signature with its own key, but cannot make IK sign the new
+    // transcript — replaying the device's genuine IK signature does not help,
+    // because that one covers the genuine PQ-IK.
+    #[test]
+    fn pq_identity_rejects_planted_pq_key() {
+        let mut rng = OsRng.unwrap_err();
+        let identity = IdentityKeyPair::generate(&mut rng);
+        let spk = KeyPair::generate(&mut rng);
+        let genuine_pq = PqIdentityKeyPair::generate(&mut rng);
+        let binding = sample_binding();
+        let (_, genuine_ik_sig) = sign_both(&identity, &genuine_pq, &spk, &binding, &mut rng);
+
+        let attacker_pq = PqIdentityKeyPair::generate(&mut rng);
+        let planted_transcript = pq_bundle_transcript(
+            identity.identity_key(),
+            &attacker_pq.public_key(),
+            7u32.into(),
+            &spk.public_key,
+            &binding,
+        );
+        let attacker_pq_sig = attacker_pq.sign(&planted_transcript, &mut rng).expect("sign");
+        let planted = sample_bundle(&identity, &spk, 7, &mut rng).with_pq_identity(
+            attacker_pq.public_key(),
+            attacker_pq_sig,
+            genuine_ik_sig,
+            binding,
+        );
+        assert!(!pq_verify(&planted), "a planted PQ-IK must not verify");
+    }
+
+    #[test]
+    fn pq_identity_rejects_ik_signature_by_another_key() {
+        let mut rng = OsRng.unwrap_err();
+        let identity = IdentityKeyPair::generate(&mut rng);
+        let other = IdentityKeyPair::generate(&mut rng);
+        let spk = KeyPair::generate(&mut rng);
+        let pq = PqIdentityKeyPair::generate(&mut rng);
+        let binding = sample_binding();
+        let (pq_sig, _) = sign_both(&identity, &pq, &spk, &binding, &mut rng);
         let transcript = pq_bundle_transcript(
             identity.identity_key(),
             &pq.public_key(),
@@ -562,18 +700,41 @@ mod tests {
             &spk.public_key,
             &binding,
         );
-        let pq_sig = pq.sign(&transcript, &mut rng).expect("sign");
-
-        // ...but attach a bundle whose KEM keys (hence binding) were swapped: this
-        // is exactly the harvest-and-forge substitution v2 exists to catch.
-        let attacker_binding = pq_kem_binding(1u32.into(), &[42u8; 32], &[]).to_vec();
-        assert_ne!(binding, attacker_binding);
-        let tampered = sample_bundle(&identity, &spk, 7, &mut rng)
-            .with_pq_identity(pq.public_key(), pq_sig, attacker_binding);
-        assert!(
-            !pq_verify(&tampered),
-            "swapped ML-KEM binding must fail PQ verification"
+        let wrong_ik_sig = other
+            .private_key()
+            .calculate_signature(&transcript, &mut rng)
+            .expect("sign")
+            .to_vec();
+        let bundle = sample_bundle(&identity, &spk, 7, &mut rng).with_pq_identity(
+            pq.public_key(),
+            pq_sig,
+            wrong_ik_sig,
+            binding,
         );
+        assert!(!pq_verify(&bundle));
+    }
+
+    #[test]
+    fn pq_identity_rejects_malformed_ik_signature() {
+        let mut rng = OsRng.unwrap_err();
+        let identity = IdentityKeyPair::generate(&mut rng);
+        let spk = KeyPair::generate(&mut rng);
+        let pq = PqIdentityKeyPair::generate(&mut rng);
+        let binding = sample_binding();
+        let (pq_sig, ik_sig) = sign_both(&identity, &pq, &spk, &binding, &mut rng);
+        for bad in [Vec::new(), vec![0u8; 64], ik_sig[..63].to_vec(), {
+            let mut v = ik_sig.clone();
+            v.push(0);
+            v
+        }] {
+            let bundle = sample_bundle(&identity, &spk, 7, &mut rng).with_pq_identity(
+                pq.public_key(),
+                pq_sig.clone(),
+                bad,
+                binding.clone(),
+            );
+            assert!(!pq_verify(&bundle));
+        }
     }
 
     // Known-answer test locking this digest to the Java `PqBundle.kemBinding`
@@ -592,6 +753,34 @@ mod tests {
             hex,
             "7f93e76279a9e5c4dffe34e20c809fb2d1ef8dafaebf26742725aa4a1eba4d0f\
              fac892689509fa655a04fb8a6d6c0beff91f757ab714b6cb8c8cd3303c8c98f2"
+        );
+    }
+
+    // Known answer for the v4 transcript layout itself (SHA3-512 of its bytes),
+    // documented in proto-XEP §4.9.1: IK = 0x05||0x11*32, PQ-IK = 0x22*2592,
+    // spk id 7, SPK = 0x05||0x33*32, KEM-BINDING = 0x44*64.
+    #[test]
+    fn pq_bundle_transcript_known_answer() {
+        use sha3::{Digest, Sha3_512};
+        let mut ik = vec![0x05u8];
+        ik.extend_from_slice(&[0x11u8; 32]);
+        let mut spk = vec![0x05u8];
+        spk.extend_from_slice(&[0x33u8; 32]);
+        let t = pq_bundle_transcript(
+            &IdentityKey::decode(&ik).expect("ik"),
+            &PqIdentityKey::deserialize(&[0x22u8; 2592]).expect("pq ik"),
+            7u32.into(),
+            &PublicKey::deserialize(&spk).expect("spk"),
+            &[0x44u8; 64],
+        );
+        let hex = Sha3_512::digest(&t)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        assert_eq!(
+            hex,
+            "51006cbeb032541274a0222b2b2e6ef68250803ccd9f8921ffcd8a93b4be7028\
+             dec4c46f0dfb1d50a3add5593871157dd0c1ce958d5aa35f320ffbdafcfd621a"
         );
     }
 
@@ -622,22 +811,20 @@ mod tests {
         let spk = KeyPair::generate(&mut rng);
         let pq = PqIdentityKeyPair::generate(&mut rng);
         let binding = sample_binding();
-        let transcript = pq_bundle_transcript(
-            identity.identity_key(),
-            &pq.public_key(),
-            7u32.into(),
-            &spk.public_key,
-            &binding,
-        );
-        let pq_sig = pq.sign(&transcript, &mut rng).expect("sign");
+        let (pq_sig, ik_sig) = sign_both(&identity, &pq, &spk, &binding, &mut rng);
         let bundle = sample_bundle(&identity, &spk, 7, &mut rng)
-            .with_pq_identity(pq.public_key(), pq_sig, binding);
+            .with_pq_identity(pq.public_key(), pq_sig, ik_sig, binding);
 
         // PreKeyBundle -> PreKeyBundleContent -> PreKeyBundle (the `modify` path)
-        // must preserve the PQ identity and its KEM binding.
-        let round = bundle.modify(|_| {}).expect("roundtrip");
+        // must preserve the PQ identity, both signatures and its KEM binding.
+        let round = bundle.clone().modify(|_| {}).expect("roundtrip");
         assert!(round.pq_identity().is_some());
+        assert!(round.pq_ik_signature().is_some());
         assert!(round.pq_kem_binding().is_some());
         assert!(pq_verify(&round));
+
+        // A partial PQ identity is refused, never silently dropped.
+        let partial = bundle.modify(|c| c.pq_ik_signature = None);
+        assert!(partial.is_err());
     }
 }
