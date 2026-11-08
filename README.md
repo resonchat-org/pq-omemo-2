@@ -72,6 +72,15 @@ networking, zkgroup, message-backup and Swift/Node parts are not used by monocle
   `44a6dd8fc`), and patch updates of `rustls`, `h2`, `crossbeam-epoch`, `anyhow` and `memmap2`.
   Upstream's RustCrypto major-version migration (`sha2` 0.11, `hkdf`/`hmac` 0.13,
   `curve25519-dalek` 5) is not taken.
+- review of upstream v0.104.0..v0.106.2: no protocol or crypto fix applies to the parts monocles
+  uses. The dependency security updates are taken as in upstream's `fc90b90fa` and `1738ead8a`:
+  `ctutils` 0.4.8 (constant-time masks, RUSTSEC-2026-0385, reached through SPQR's `hkdf`/`hmac`),
+  `rustls` 0.23.46 (RUSTSEC-2026-0346..0349), `rustls-webpki` 0.103.16 (RUSTSEC-2026-0382),
+  `webpki-root-certs` 1.0.11 (RUSTSEC-2026-0383), `tokio` 1.54.1 (RUSTSEC-2026-0386) and
+  `libz-sys` 1.1.32 (RUSTSEC-2026-0418). Not taken: Tahini session management (`cf148c45f`, a
+  session-handling redesign, not a vulnerability fix), `boring` 5.3.0 (only used by
+  `device-transfer`) and the net-stack certificate distrust list (`b2a5c30f3`).
+  The build plugins now match the host app: AGP 9.5.1, Kotlin Android 2.4.21.
 
 [`libcrux-ml-dsa`]: https://crates.io/crates/libcrux-ml-dsa
 
