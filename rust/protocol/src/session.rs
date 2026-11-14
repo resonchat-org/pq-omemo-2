@@ -98,6 +98,27 @@ async fn process_prekey_impl(
         message.message_version() as u32,
         &message.base_key().serialize(),
     )? {
+        // Only a session the peer initiated may be matched: an honest peer never sends a PreKey
+        // message carrying the base key of a session we initiated (ported from upstream
+        // a1e65d045). The record was only modified in memory by the promotion above; callers
+        // store it after a successful decrypt only.
+        if !session_record
+            .session_state()
+            .expect("just promoted a session")
+            .may_match_retransmitted_initiation()
+        {
+            log::warn!(
+                "Rejecting PreKey message from {} referencing a locally initiated session. \
+                 Base key: {}",
+                remote_address,
+                hex::encode(message.base_key().serialize()),
+            );
+            return Err(SignalProtocolError::InvalidMessage(
+                CiphertextMessageType::PreKey,
+                "PreKey message references a locally initiated session".to_owned(),
+            ));
+        }
+
         // We've already set up a session for this message, we can exit early as long as the
         // identity key hasn't changed. (Note that this is a constant-time comparison as long as the
         // keys have the same type: see PublicKey's PartialEq.)

@@ -107,6 +107,7 @@ fn initialize_initiator_session<R: Rng + CryptoRng>(
     .with_sender_chain(&sending_ratchet_key, &sending_chain_chain_key);
 
     session.set_kyber_ciphertext(kyber_ciphertext);
+    session.set_origin(crate::proto::storage::session_structure::Origin::LocalNew);
 
     Ok(session)
 }
@@ -158,7 +159,7 @@ fn initialize_recipient_session(
         ))
     })?;
 
-    let session = SessionState::new(
+    let mut session = SessionState::new(
         CIPHERTEXT_MESSAGE_CURRENT_VERSION,
         local_identity,
         parameters.their_identity_key(),
@@ -167,6 +168,7 @@ fn initialize_recipient_session(
         pqr_state,
     )
     .with_sender_chain(our_ratchet_key_pair, &chain_key);
+    session.set_origin(crate::proto::storage::session_structure::Origin::Remote);
 
     Ok(session)
 }

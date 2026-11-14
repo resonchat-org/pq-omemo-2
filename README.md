@@ -81,6 +81,23 @@ networking, zkgroup, message-backup and Swift/Node parts are not used by monocle
   session-handling redesign, not a vulnerability fix), `boring` 5.3.0 (only used by
   `device-transfer`) and the net-stack certificate distrust list (`b2a5c30f3`).
   The build plugins now match the host app: AGP 9.5.1, Kotlin Android 2.4.21.
+- review of upstream v0.106.2..v0.108.0 (main at `8be00c282`):
+  - a PreKey message that names the base key of a session we initiated is rejected (`a1e65d045`).
+    Upstream builds this on Tahini. Here it is ported onto the existing session handling: session
+    records gain upstream's `origin` field (field 16, same values) and the same
+    `may_match_retransmitted_initiation` rule. Sessions created before the field existed count as
+    locally initiated only while their pre-key is still pending.
+  - SPQR v1.7.0 (`8be00c282`): no version downgrade after an upgrade was seen, and no empty key
+    for epoch 0 once that epoch is out of scope. The wire format is unchanged and it still uses
+    `libcrux-ml-kem` 0.0.10.
+  - `hickory-proto` 0.26.3 (RUSTSEC-2026-0487..0491) and `rustix` 1.1.6 (RUSTSEC-2026-0486), as in
+    `1af8e861e`.
+  - Not taken:
+    - storing the last received identity (`e96e08b2f`), which needs Tahini's handling of
+      archived sessions;
+    - the GroupCipher exception signatures (`2d799f7d2`), since OMEMO does not use sender keys;
+    - `boring` 5.4.0, which is only used by `device-transfer`;
+    - the net/SVR-B/keytrans/backup/FFI changes.
 
 [`libcrux-ml-dsa`]: https://crates.io/crates/libcrux-ml-dsa
 

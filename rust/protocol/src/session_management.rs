@@ -591,6 +591,7 @@ pub(crate) fn try_decrypt_with_state<R: Rng + CryptoRng>(
 
     session.apply_to_session_state(state);
     state.clear_unacknowledged_pre_key_message();
+    state.mark_acknowledged_by_peer();
 
     Ok(ptext)
 }

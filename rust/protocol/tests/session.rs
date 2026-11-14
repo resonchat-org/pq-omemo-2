@@ -2606,6 +2606,164 @@ fn prekey_message_to_archived_session() -> TestResult {
     .expect("sync")
 }
 
+/// A PreKey message naming the base key of a session *we* initiated (and the peer has not yet
+/// acknowledged) is never sent by an honest peer and must be rejected without touching the stored
+/// session, both while that session is current and after it has been archived.
+#[test]
+fn prekey_message_to_own_base_key_is_rejected() -> TestResult {
+    async {
+        let mut csprng = OsRng.unwrap_err();
+        let alice_address =
+            ProtocolAddress::new("+14151111111".to_owned(), DeviceId::new(1).unwrap());
+        let bob_address =
+            ProtocolAddress::new("+14151111112".to_owned(), DeviceId::new(1).unwrap());
+
+        let alice_store_builder = TestStoreBuilder::new()
+            .with_pre_key(0.into())
+            .with_signed_pre_key(0.into())
+            .with_kyber_pre_key(0.into());
+        let alice_pre_key_bundle =
+            alice_store_builder.make_bundle_with_latest_keys(alice_address.device_id());
+        let mut alice_store = alice_store_builder.store;
+
+        let bob_store_builder = TestStoreBuilder::new()
+            .with_pre_key(10.into())
+            .with_signed_pre_key(10.into())
+            .with_kyber_pre_key(10.into());
+        let bob_pre_key_bundle =
+            bob_store_builder.make_bundle_with_latest_keys(bob_address.device_id());
+        let mut bob_store = bob_store_builder.store;
+
+        // Alice initiates a session with Bob.
+        process_prekey_bundle(
+            &bob_address,
+            &alice_address,
+            &mut alice_store.session_store,
+            &mut alice_store.identity_store,
+            &bob_pre_key_bundle,
+            SystemTime::now(),
+            &mut csprng,
+        )
+        .await
+        .expect("can receive bundle");
+
+        let alice_ciphertext = encrypt(&mut alice_store, &bob_address, &alice_address, "hi")
+            .await
+            .expect("valid");
+        let alice_prekey_message = match alice_ciphertext {
+            CiphertextMessage::PreKeySignalMessage(m) => m,
+            other => panic!("expected a PreKey message, got {:?}", other.message_type()),
+        };
+
+        // Forge a PreKey message "from Bob" that carries Alice's own base key (and Bob's real
+        // identity key, so the identity-consistency check alone would not catch it).
+        let bob_identity = *bob_store
+            .identity_store
+            .get_identity_key_pair()
+            .await?
+            .identity_key();
+        let forged = CiphertextMessage::PreKeySignalMessage(PreKeySignalMessage::new(
+            alice_prekey_message.message_version(),
+            alice_prekey_message.registration_id(),
+            alice_prekey_message.pre_key_id(),
+            alice_prekey_message.signed_pre_key_id(),
+            alice_prekey_message
+                .kyber_pre_key_id()
+                .zip(alice_prekey_message.kyber_ciphertext())
+                .map(|(id, ct)| KyberPayload::new(id, ct.clone())),
+            *alice_prekey_message.base_key(),
+            bob_identity,
+            alice_prekey_message.message().clone(),
+        )?);
+
+        let assert_rejected = |result: Result<Vec<u8>, SignalProtocolError>| {
+            assert_matches!(
+                result,
+                Err(SignalProtocolError::InvalidMessage(CiphertextMessageType::PreKey, reason))
+                    if reason.contains("locally initiated")
+            );
+        };
+
+        // 1. The locally initiated session is current.
+        let before = alice_store
+            .load_session(&bob_address)
+            .await?
+            .expect("session")
+            .serialize()?;
+        assert_rejected(decrypt(&mut alice_store, &bob_address, &alice_address, &forged).await);
+        let after = alice_store
+            .load_session(&bob_address)
+            .await?
+            .expect("session")
+            .serialize()?;
+        assert_eq!(
+            before, after,
+            "rejected message must not modify the session"
+        );
+
+        // 2. Bob initiates his own session; Alice's unacknowledged one is archived.
+        process_prekey_bundle(
+            &alice_address,
+            &bob_address,
+            &mut bob_store.session_store,
+            &mut bob_store.identity_store,
+            &alice_pre_key_bundle,
+            SystemTime::now(),
+            &mut csprng,
+        )
+        .await
+        .expect("can receive bundle");
+        let bob_ciphertext = encrypt(&mut bob_store, &alice_address, &bob_address, "from Bob")
+            .await
+            .expect("valid");
+        assert_eq!(
+            decrypt(
+                &mut alice_store,
+                &bob_address,
+                &alice_address,
+                &bob_ciphertext
+            )
+            .await?,
+            b"from Bob"
+        );
+
+        let before = alice_store
+            .load_session(&bob_address)
+            .await?
+            .expect("session")
+            .serialize()?;
+        assert_rejected(decrypt(&mut alice_store, &bob_address, &alice_address, &forged).await);
+        let after = alice_store
+            .load_session(&bob_address)
+            .await?
+            .expect("session")
+            .serialize()?;
+        assert_eq!(
+            before, after,
+            "rejected message must not promote the archived session"
+        );
+
+        // Bob's own session keeps working.
+        let bob_ciphertext_2 = encrypt(&mut bob_store, &alice_address, &bob_address, "again")
+            .await
+            .expect("valid");
+        assert_eq!(
+            decrypt(
+                &mut alice_store,
+                &bob_address,
+                &alice_address,
+                &bob_ciphertext_2
+            )
+            .await?,
+            b"again"
+        );
+
+        Ok(())
+    }
+    .now_or_never()
+    .expect("sync")
+}
+
 #[test]
 fn prekey_message_must_not_have_changed_identity_key() -> TestResult {
     async {

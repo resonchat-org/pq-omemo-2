@@ -64,7 +64,20 @@ message SessionStructure {
   reserved 12; // no longer used
   bytes          alice_base_key            = 13;
   bytes          pq_ratchet_state          = 15;
-  // Next index: 16
+
+  // How this session was established, from the local device's perspective.
+  // Same field number and values as upstream's Tahini session management
+  // (upstream a1e65d045 / cf148c45f), so records stay compatible if Tahini is
+  // adopted later. LEGACY marks a session created before this field existed;
+  // for those, a still-pending pre-key is the only sign that we initiated it.
+  enum Origin {
+    LEGACY      = 0;
+    LOCAL_NEW   = 1;
+    LOCAL_ACKED = 2;
+    REMOTE      = 3;
+  }
+  Origin         origin                    = 16;
+  // Next index: 17
 }
 
 message RecordStructure {

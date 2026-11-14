@@ -722,6 +722,7 @@ fn decrypt_message_with_state<R: Rng + CryptoRng>(
     };
 
     state.clear_unacknowledged_pre_key_message();
+    state.mark_acknowledged_by_peer();
 
     Ok(ptext)
 }

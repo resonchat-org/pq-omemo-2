@@ -164,6 +164,8 @@ impl SessionState {
                 local_registration_id: 0,
                 alice_base_key: alice_base_key.serialize().into_vec(),
                 pq_ratchet_state,
+                // Set by the caller (ratchet::initialize_{alice,bob}_session).
+                origin: session_structure::Origin::Legacy.into(),
             },
         }
     }
@@ -544,6 +546,38 @@ impl SessionState {
         pending.pre_key_id = signed_kyber_pre_key_id.into();
     }
 
+    pub(crate) fn origin(&self) -> session_structure::Origin {
+        // Unknown values fall back to Legacy (the proto default).
+        session_structure::Origin::try_from(self.session.origin)
+            .unwrap_or(session_structure::Origin::Legacy)
+    }
+
+    pub(crate) fn set_origin(&mut self, origin: session_structure::Origin) {
+        self.session.origin = origin.into();
+    }
+
+    /// Called after the peer replied on this session: a session we initiated is now known to
+    /// the peer (`LocalNew` → `LocalAcked`), mirroring upstream's Tahini bookkeeping.
+    pub(crate) fn mark_acknowledged_by_peer(&mut self) {
+        if self.origin() == session_structure::Origin::LocalNew {
+            self.set_origin(session_structure::Origin::LocalAcked);
+        }
+    }
+
+    /// Whether an incoming PreKey message whose base key matches this session may be treated as
+    /// a retransmitted initiation for it (same rule as upstream's
+    /// `tahini::may_match_retransmitted_initiation`). Only a session the peer initiated
+    /// qualifies; an honest peer never sends a PreKey message carrying the base key of a session
+    /// we initiated. Sessions from before the `origin` field count as locally initiated while
+    /// they still carry a pending pre-key.
+    pub(crate) fn may_match_retransmitted_initiation(&self) -> bool {
+        match self.origin() {
+            session_structure::Origin::LocalNew | session_structure::Origin::LocalAcked => false,
+            session_structure::Origin::Remote => true,
+            session_structure::Origin::Legacy => self.session.pending_pre_key.is_none(),
+        }
+    }
+
     pub(crate) fn unacknowledged_pre_key_message_items(
         &self,
     ) -> Result<Option<UnacknowledgedPreKeyMessageItems<'_>>, InvalidSessionError> {
@@ -578,6 +612,7 @@ impl SessionState {
             local_registration_id: _local_registration_id,
             alice_base_key: _alice_base_key,
             pq_ratchet_state: _pq_ratchet_state,
+            origin: _origin,
         } = &self.session;
         // ####### IMPORTANT #######
         // Don't forget to clean up new pending fields.
@@ -967,5 +1002,52 @@ impl SessionRecord {
                 )
             })?
             .get_kyber_ciphertext())
+    }
+}
+
+#[cfg(test)]
+mod origin_tests {
+    use super::*;
+
+    // Same truth table as upstream's tahini::tests::retransmitted_initiation_matches_only_remote_sessions.
+    #[test]
+    fn retransmitted_initiation_matches_only_remote_sessions() {
+        use session_structure::{Origin, PendingPreKey};
+        for (origin, has_pending, expected) in [
+            (Origin::LocalNew, true, false),
+            (Origin::LocalAcked, false, false),
+            (Origin::Remote, false, true),
+            (Origin::Legacy, true, false),
+            (Origin::Legacy, false, true),
+        ] {
+            let state = SessionState::from_session_structure(SessionStructure {
+                origin: origin.into(),
+                pending_pre_key: has_pending.then(PendingPreKey::default),
+                ..Default::default()
+            });
+            assert_eq!(
+                state.may_match_retransmitted_initiation(),
+                expected,
+                "{origin:?} pending={has_pending}"
+            );
+        }
+    }
+
+    #[test]
+    fn acknowledgement_only_promotes_local_new() {
+        use session_structure::Origin;
+        for (before, after) in [
+            (Origin::LocalNew, Origin::LocalAcked),
+            (Origin::LocalAcked, Origin::LocalAcked),
+            (Origin::Remote, Origin::Remote),
+            (Origin::Legacy, Origin::Legacy),
+        ] {
+            let mut state = SessionState::from_session_structure(SessionStructure {
+                origin: before.into(),
+                ..Default::default()
+            });
+            state.mark_acknowledged_by_peer();
+            assert_eq!(state.origin(), after);
+        }
     }
 }
