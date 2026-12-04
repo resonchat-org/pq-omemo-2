@@ -697,7 +697,7 @@ pub struct InvalidDeviceId;
 const MAX_VALID_DEVICE_ID: u32 = u32::MAX;
 
 impl DeviceId {
-    /// Creates a new `DeviceId` if the value is in range (`1..=16_777_215`).
+    /// Creates a new `DeviceId` if the value is non-zero (`1..=u32::MAX`, see [`MAX_VALID_DEVICE_ID`]).
     #[inline]
     pub const fn new(id: u32) -> Result<Self, InvalidDeviceId> {
         let Some(id) = NonZeroU32::new(id) else {

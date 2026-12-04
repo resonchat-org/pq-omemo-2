@@ -54,6 +54,9 @@ Changes relative to upstream libsignal:
   (`PqIdentityKeyPair_Generate`, `PqIdentityKeyPair_GetPublicKey`, `PqIdentity_Sign`,
   `PqIdentity_Verify`, `PqBundle_Transcript`, `PreKeyBundle_WithPqIdentity`) and thin Java wrappers
   (`PqIdentityKeyPair`, `PqIdentityKey`, `PqBundle`, plus `PreKeyBundle.withPqIdentity`).
+- **`DeviceId`** (`rust/core/src/address.rs`): widened from Signal's 1..=127 to any non-zero
+  `u32`, because an address's device ID is the OMEMO device ID (31-bit on the wire and as a Java
+  `int`). Only zero is rejected. `ProtocolAddressTest` checks this rule, not upstream's.
 
 Application-layer concerns — publishing/parsing the `<pq-ik>`/`<pq-sig>` bundle elements, pinning
 the post-quantum key to the classical identity, the never-downgrade policy, and the hybrid
@@ -70,8 +73,8 @@ networking, zkgroup, message-backup and Swift/Node parts are not used by monocle
   `libcrux-secrets` constant-time select on aarch64, RUSTSEC-2026-0212, and `libcrux-sha3`,
   RUSTSEC-2026-0207/-0208), SPQR v1.6.0, `hpke-rs` 0.7 (with upstream's provider adaptation from
   `44a6dd8fc`), and patch updates of `rustls`, `h2`, `crossbeam-epoch`, `anyhow` and `memmap2`.
-  Upstream's RustCrypto major-version migration (`sha2` 0.11, `hkdf`/`hmac` 0.13,
-  `curve25519-dalek` 5) is not taken.
+  Upstream's RustCrypto major-version migration was not taken at that point (it was taken in
+  the v0.108.0..v0.109.0 review below).
 - review of upstream v0.104.0..v0.106.2: no protocol or crypto fix applies to the parts monocles
   uses. The dependency security updates are taken as in upstream's `fc90b90fa` and `1738ead8a`:
   `ctutils` 0.4.8 (constant-time masks, RUSTSEC-2026-0385, reached through SPQR's `hkdf`/`hmac`),
@@ -98,6 +101,27 @@ networking, zkgroup, message-backup and Swift/Node parts are not used by monocle
     - the GroupCipher exception signatures (`2d799f7d2`), since OMEMO does not use sender keys;
     - `boring` 5.4.0, which is only used by `device-transfer`;
     - the net/SVR-B/keytrans/backup/FFI changes.
+- review of upstream v0.108.0..v0.109.0 (main at `d61274700`):
+  - Kyber/ML-KEM public keys with unreduced coefficients (FIPS 203 §7.2 modulus check) are
+    rejected before encapsulating, for example when a pre-key bundle is processed (`8dc62b02e`).
+    They fail with `BadKEMPublicKey`, which maps to `InvalidKeyException`.
+  - Untrusted-identity warnings no longer log the identity key (`d61274700`). The legacy session
+    cipher gets the same change.
+  - Upstream's RustCrypto major-version migration is now taken (`44a6dd8fc`, `2d0165e71`,
+    `2d27d155a`): `curve25519-dalek` 5.1 replaces Signal's 4.1.3 fork, plus `x25519-dalek`/
+    `ed25519-dalek` 3, `sha1`/`sha2` 0.11, `hkdf`/`hmac` 0.13, `aes` 0.9, `aes-gcm-siv` 0.12, `cbc`
+    0.2, `ctr` 0.10 and `chacha20poly1305` 0.11. This fork's own `sha3` moves to 0.12. The reason is
+    RUSTSEC-2026-0620: `curve25519-dalek` 4.x built on nightly selects an AVX-512 backend at
+    runtime, and that backend miscomputes scalar multiplication with attacker-chosen points. This
+    affects x86_64 builds (Android x86_64 ABI, desktop) on CPUs with AVX-512 IFMA. Fixed-seed
+    vectors (X25519, XEdDSA, fingerprints, KEM, ML-DSA, PQ transcripts, AES, full PQXDH/SPQR
+    sessions, sealed sender v1/v2, sender keys) are byte-identical before and after.
+  - `snow` 0.10.3 (RUSTSEC-2026-0626), `libz-sys` 1.1.33 (RUSTSEC-2026-0544) and `url` 2.5.9
+    (RUSTSEC-2026-0592).
+  - `acknowledgments/*` were regenerated with cargo-about 0.8.2 (`bin/regenerate_acknowledgments.sh`),
+    and `about.toml` takes the dalek 5.1 license checksum from upstream `2d27d155a`.
+  - Not taken: the profiles/avatars/keys/gRPC net APIs, backups validation, keytrans cleanup,
+    the Node/Swift bridging work and CI changes.
 
 [`libcrux-ml-dsa`]: https://crates.io/crates/libcrux-ml-dsa
 

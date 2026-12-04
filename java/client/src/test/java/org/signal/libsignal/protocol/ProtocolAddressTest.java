@@ -33,10 +33,19 @@ public class ProtocolAddressTest {
     UUID uuid = UUID.randomUUID();
     ServiceId aci = new ServiceId.Aci(uuid);
 
+    // monocles fork: device IDs are OMEMO device IDs, so the whole positive Java int range is
+    // valid (upstream Signal caps them at 127). Only zero is out of range.
     var exception =
-        assertThrows(IllegalArgumentException.class, () -> new SignalProtocolAddress(aci, 1234));
+        assertThrows(IllegalArgumentException.class, () -> new SignalProtocolAddress(aci, 0));
 
     assertThat(exception.getMessage(), containsString(aci.toServiceIdString()));
-    assertThat(exception.getMessage(), containsString("1234"));
+  }
+
+  @Test
+  public void testOmemoDeviceIdRange() {
+    String jid = "alice@example.org";
+    for (int id : new int[] {1, 127, 1234, 16380, 16381, Integer.MAX_VALUE}) {
+      assertEquals(id, new SignalProtocolAddress(jid, id).getDeviceId());
+    }
   }
 }

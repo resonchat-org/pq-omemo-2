@@ -122,11 +122,7 @@ pub async fn message_encrypt<R: Rng + CryptoRng>(
         .is_trusted_identity(remote_address, &their_identity_key, Direction::Sending)
         .await?
     {
-        log::warn!(
-            "Identity key {} is not trusted for remote address {}",
-            hex::encode(their_identity_key.public_key().public_key_bytes()),
-            remote_address,
-        );
+        log::warn!("Identity key is not trusted for remote address {remote_address}");
         return Err(SignalProtocolError::UntrustedIdentity(
             remote_address.clone(),
         ));
@@ -323,11 +319,7 @@ pub async fn message_decrypt_signal<R: Rng + CryptoRng>(
         .is_trusted_identity(remote_address, &their_identity_key, Direction::Receiving)
         .await?
     {
-        log::warn!(
-            "Identity key {} is not trusted for remote address {}",
-            hex::encode(their_identity_key.public_key().public_key_bytes()),
-            remote_address,
-        );
+        log::warn!("Identity key is not trusted for remote address {remote_address}");
         return Err(SignalProtocolError::UntrustedIdentity(
             remote_address.clone(),
         ));

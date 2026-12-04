@@ -14,7 +14,8 @@ import org.signal.libsignal.internal.NativeHandleGuard;
 public class SignalProtocolAddress extends NativeHandleGuard.SimpleOwner {
   /**
    * @param name the identifier for the recipient, usually a {@link ServiceId}
-   * @param deviceId the identifier for the device; must be in the range 1-127 inclusive
+   * @param deviceId the identifier for the device; any positive value (monocles: OMEMO device IDs
+   *     use the whole positive int range, upstream Signal caps them at 127)
    */
   public SignalProtocolAddress(String name, int deviceId) {
     super(filterExceptions(() -> Native.ProtocolAddress_New(name, deviceId)));
@@ -22,7 +23,8 @@ public class SignalProtocolAddress extends NativeHandleGuard.SimpleOwner {
 
   /**
    * @param serviceId the identifier for the recipient
-   * @param deviceId the identifier for the device; must be in the range 1-127 inclusive
+   * @param deviceId the identifier for the device; any positive value (monocles: OMEMO device IDs
+   *     use the whole positive int range, upstream Signal caps them at 127)
    */
   public SignalProtocolAddress(ServiceId serviceId, int deviceId) {
     this(serviceId.toServiceIdString(), deviceId);
