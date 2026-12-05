@@ -1,0 +1,20 @@
+[build-system]
+requires = ["maturin>=1.4,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "omemo-pq"
+version = "0.1.0"
+description = "PQ OMEMO2 Double Ratchet for Python"
+requires-python = ">=3.12"
+license = "AGPL-3.0-only"
+authors = [{ name = "ResonChat contributors" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[tool.maturin]
+module-name = "omemo_pq._native"
+python-source = "python"
+features = ["pyo3/extension-module"]

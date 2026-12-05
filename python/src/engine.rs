@@ -1,0 +1,318 @@
+// Copyright (C) 2026 ResonChat contributors.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+//! Double-ratchet / PQXDH session engine (`ProtocolEngine`).
+
+use std::time::SystemTime;
+
+use libsignal_protocol::{
+    kem, message_decrypt_prekey, message_decrypt_signal, message_encrypt, process_prekey_bundle,
+    CiphertextMessageType, GenericSignedPreKey, IdentityKey, IdentityKeyPair, IdentityKeyStore,
+    InMemSignalProtocolStore, KyberPreKeyId, KyberPreKeyRecord, KyberPreKeyStore, PreKeyBundle,
+    PreKeyId, PreKeyRecord, PreKeySignalMessage, PreKeyStore, PrivateKey, PqIdentityKey,
+    PqIdentityKeyPair, PqSignature, PublicKey, SessionRecord, SessionStore, SignalMessage,
+    SignedPreKeyId, SignedPreKeyRecord, SignedPreKeyStore,
+};
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::PyBytes;
+use rand::rngs::OsRng;
+use rand::TryRngCore as _;
+
+use crate::util::{addr, block, py_err};
+
+fn random_device_id() -> u32 {
+    let mut rng = OsRng.unwrap_err();
+    loop {
+        let v: u32 = rng.try_next_u32().unwrap_or(1) & 0x7FFF_FFFF;
+        if v != 0 {
+            return v;
+        }
+    }
+}
+
+#[pyclass]
+pub(crate) struct ProtocolEngine {
+    store: InMemSignalProtocolStore,
+    our_name: String,
+    our_device_id: u32,
+    pq_public: Vec<u8>,
+    pq_keypair: Vec<u8>,
+}
+
+#[pymethods]
+impl ProtocolEngine {
+    #[new]
+    #[pyo3(signature = (our_name, device_id=None, identity_public=None, identity_private=None, pq_public=None, pq_keypair=None, registration_id=None))]
+    fn new(
+        our_name: String,
+        device_id: Option<u32>,
+        identity_public: Option<Vec<u8>>,
+        identity_private: Option<Vec<u8>>,
+        pq_public: Option<Vec<u8>>,
+        pq_keypair: Option<Vec<u8>>,
+        registration_id: Option<u32>,
+    ) -> PyResult<Self> {
+        let mut rng = OsRng.unwrap_err();
+        let (ik_pair, pq_pub, pq_kp) =
+            match (identity_public, identity_private, pq_public, pq_keypair) {
+                (Some(pub_b), Some(priv_b), Some(pq_p), Some(pq_k)) => {
+                    let public = IdentityKey::decode(&pub_b).map_err(py_err)?;
+                    let private = PrivateKey::deserialize(&priv_b).map_err(py_err)?;
+                    (IdentityKeyPair::new(public, private), pq_p, pq_k)
+                }
+                (None, None, None, None) => {
+                    let pair = IdentityKeyPair::generate(&mut rng);
+                    let pq = PqIdentityKeyPair::generate(&mut rng);
+                    (
+                        pair,
+                        pq.public_key().serialize().into_vec(),
+                        pq.serialize().into_vec(),
+                    )
+                }
+                _ => {
+                    return Err(PyValueError::new_err(
+                        "provide all identity/pq key material or none",
+                    ))
+                }
+            };
+        let device = device_id.unwrap_or_else(random_device_id);
+        let reg = registration_id.unwrap_or(device);
+        Ok(Self {
+            store: InMemSignalProtocolStore::new(ik_pair, reg).map_err(py_err)?,
+            our_name,
+            our_device_id: device,
+            pq_public: pq_pub,
+            pq_keypair: pq_kp,
+        })
+    }
+
+    fn our_device_id(&self) -> u32 {
+        self.our_device_id
+    }
+
+    fn identity_public<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let pair = block(self.store.get_identity_key_pair())?;
+        Ok(PyBytes::new(py, &pair.identity_key().serialize()))
+    }
+
+    fn identity_private<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let pair = block(self.store.get_identity_key_pair())?;
+        Ok(PyBytes::new(py, &pair.private_key().serialize()))
+    }
+
+    fn pq_public<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.pq_public)
+    }
+
+    fn pq_keypair<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
+        PyBytes::new(py, &self.pq_keypair)
+    }
+
+    fn store_pre_key(&mut self, record: &[u8]) -> PyResult<()> {
+        let rec = PreKeyRecord::deserialize(record).map_err(py_err)?;
+        let id = rec.id().map_err(py_err)?;
+        block(self.store.save_pre_key(id, &rec))
+    }
+
+    fn store_signed_pre_key(&mut self, record: &[u8]) -> PyResult<()> {
+        let rec = SignedPreKeyRecord::deserialize(record).map_err(py_err)?;
+        let id = rec.id().map_err(py_err)?;
+        block(self.store.save_signed_pre_key(id, &rec))
+    }
+
+    fn store_kem_pre_key(&mut self, record: &[u8]) -> PyResult<()> {
+        let rec = KyberPreKeyRecord::deserialize(record).map_err(py_err)?;
+        let id = rec.id().map_err(py_err)?;
+        block(self.store.save_kyber_pre_key(id, &rec))
+    }
+
+    fn remove_pre_key(&mut self, pre_key_id: u32) -> PyResult<()> {
+        block(self.store.remove_pre_key(PreKeyId::from(pre_key_id)))
+    }
+
+    fn remove_kem_pre_key(&mut self, _kem_pre_key_id: u32) -> PyResult<()> {
+        // libsignal KyberPreKeyStore has no delete; one-time keys are marked used
+        // via mark_kyber_pre_key_used. Persistence deletion is owned by Python PQStore.
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        remote_name, remote_device_id, identity_key,
+        signed_pre_key_id, signed_pre_key_public, signed_pre_key_signature,
+        pre_key_id, pre_key_public,
+        kem_pre_key_id, kem_pre_key_public, kem_pre_key_signature,
+        pq_identity_key, pq_signature, ik_signature, kem_binding,
+    ))]
+    fn process_bundle(
+        &mut self,
+        remote_name: &str,
+        remote_device_id: u32,
+        identity_key: &[u8],
+        signed_pre_key_id: u32,
+        signed_pre_key_public: &[u8],
+        signed_pre_key_signature: &[u8],
+        pre_key_id: Option<u32>,
+        pre_key_public: Option<&[u8]>,
+        kem_pre_key_id: u32,
+        kem_pre_key_public: &[u8],
+        kem_pre_key_signature: &[u8],
+        pq_identity_key: &[u8],
+        pq_signature: &[u8],
+        ik_signature: &[u8],
+        kem_binding: &[u8],
+    ) -> PyResult<()> {
+        if kem_pre_key_public.first() != Some(&0x0A) {
+            return Err(PyValueError::new_err(
+                "KEM public key must be ML-KEM-1024 (tag 0x0A)",
+            ));
+        }
+        let remote = addr(remote_name, remote_device_id)?;
+        let local = addr(&self.our_name, self.our_device_id)?;
+        let ik = IdentityKey::decode(identity_key).map_err(py_err)?;
+        let spk_pub = PublicKey::deserialize(signed_pre_key_public).map_err(py_err)?;
+        let kem_pub = kem::PublicKey::deserialize(kem_pre_key_public).map_err(py_err)?;
+
+        let pre_key = match (pre_key_id, pre_key_public) {
+            (Some(id), Some(pk)) => Some((
+                PreKeyId::from(id),
+                PublicKey::deserialize(pk).map_err(py_err)?,
+            )),
+            (None, None) => None,
+            _ => {
+                return Err(PyValueError::new_err(
+                    "pre_key_id and pre_key_public must both be set or both omitted",
+                ))
+            }
+        };
+
+        let bundle = PreKeyBundle::new(
+            1,
+            remote.device_id(),
+            pre_key,
+            SignedPreKeyId::from(signed_pre_key_id),
+            spk_pub,
+            signed_pre_key_signature.to_vec(),
+            KyberPreKeyId::from(kem_pre_key_id),
+            kem_pub,
+            kem_pre_key_signature.to_vec(),
+            ik,
+        )
+        .map_err(py_err)?
+        .with_pq_identity(
+            PqIdentityKey::deserialize(pq_identity_key).map_err(py_err)?,
+            PqSignature::deserialize(pq_signature).map_err(py_err)?,
+            ik_signature.to_vec(),
+            kem_binding.to_vec(),
+        );
+
+        let mut rng = OsRng.unwrap_err();
+        block(process_prekey_bundle(
+            &remote,
+            &local,
+            &mut self.store.session_store,
+            &mut self.store.identity_store,
+            &bundle,
+            SystemTime::now(),
+            &mut rng,
+        ))
+    }
+
+    fn encrypt(
+        &mut self,
+        remote_name: &str,
+        remote_device_id: u32,
+        plaintext: &[u8],
+    ) -> PyResult<(Py<PyBytes>, bool)> {
+        let remote = addr(remote_name, remote_device_id)?;
+        let local = addr(&self.our_name, self.our_device_id)?;
+        let mut rng = OsRng.unwrap_err();
+        let msg = block(message_encrypt(
+            plaintext,
+            &remote,
+            &local,
+            &mut self.store.session_store,
+            &mut self.store.identity_store,
+            SystemTime::now(),
+            &mut rng,
+        ))?;
+        let is_prekey = msg.message_type() == CiphertextMessageType::PreKey;
+        let bytes = msg.serialize().to_vec();
+        Python::with_gil(|py| Ok((PyBytes::new(py, &bytes).into(), is_prekey)))
+    }
+
+    fn decrypt(
+        &mut self,
+        remote_name: &str,
+        remote_device_id: u32,
+        ciphertext: &[u8],
+        is_prekey: bool,
+    ) -> PyResult<Py<PyBytes>> {
+        let remote = addr(remote_name, remote_device_id)?;
+        let local = addr(&self.our_name, self.our_device_id)?;
+        let mut rng = OsRng.unwrap_err();
+        let plaintext = if is_prekey {
+            let msg = PreKeySignalMessage::try_from(ciphertext).map_err(py_err)?;
+            block(message_decrypt_prekey(
+                &msg,
+                &remote,
+                &local,
+                &mut self.store.session_store,
+                &mut self.store.identity_store,
+                &mut self.store.pre_key_store,
+                &self.store.signed_pre_key_store,
+                &mut self.store.kyber_pre_key_store,
+                &mut rng,
+            ))?
+        } else {
+            let msg = SignalMessage::try_from(ciphertext).map_err(py_err)?;
+            block(message_decrypt_signal(
+                &msg,
+                &remote,
+                &local,
+                &mut self.store.session_store,
+                &mut self.store.identity_store,
+                &mut rng,
+            ))?
+        };
+        Python::with_gil(|py| Ok(PyBytes::new(py, &plaintext).into()))
+    }
+
+    fn has_session(&self, remote_name: &str, remote_device_id: u32) -> PyResult<bool> {
+        let remote = addr(remote_name, remote_device_id)?;
+        Ok(block(self.store.session_store.load_session(&remote))?.is_some())
+    }
+
+    fn export_session<'py>(
+        &self,
+        py: Python<'py>,
+        remote_name: &str,
+        remote_device_id: u32,
+    ) -> PyResult<Option<Bound<'py, PyBytes>>> {
+        let remote = addr(remote_name, remote_device_id)?;
+        match block(self.store.session_store.load_session(&remote))? {
+            Some(s) => Ok(Some(PyBytes::new(py, &s.serialize().map_err(py_err)?))),
+            None => Ok(None),
+        }
+    }
+
+    fn import_session(
+        &mut self,
+        remote_name: &str,
+        remote_device_id: u32,
+        record: &[u8],
+    ) -> PyResult<()> {
+        let remote = addr(remote_name, remote_device_id)?;
+        let session = SessionRecord::deserialize(record).map_err(py_err)?;
+        block(self.store.session_store.store_session(&remote, &session))
+    }
+
+    fn delete_session(&mut self, remote_name: &str, remote_device_id: u32) -> PyResult<()> {
+        let remote = addr(remote_name, remote_device_id)?;
+        block(
+            self.store
+                .session_store
+                .store_session(&remote, &SessionRecord::new_fresh()),
+        )
+    }
+}

@@ -23,6 +23,7 @@ members = [
     "rust/bridge/jni/testing",
     "rust/bridge/node",
     "rust/bridge/node/native_ts",
+    "python",
 ]
 default-members = [
     "rust/crypto",
@@ -187,6 +188,7 @@ prost-build = "0.14"
 prost-types = "0.14"
 protobuf = "3.7.2"
 protobuf-codegen = "3.7.2"
+pyo3 = "0.25"
 quote = "1.0.40"
 rand = "0.9.4"
 rand_chacha = "0.9"
