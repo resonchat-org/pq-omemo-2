@@ -1,0 +1,21 @@
+name: omemo_pq
+description: >-
+  Dart bindings for pq-omemo-2 (monocles PQ-OMEMO2, urn:monocles:omemo-pq:1):
+  PQXDH with ML-KEM-1024, the SPQR triple ratchet, ML-DSA-87 hybrid identity,
+  SCE envelopes and the OMEMO2 wire format, aligned with monocles chat.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.10.0
+
+dependencies:
+  # Exact: frb_generated.dart asserts the runtime equals the codegen version.
+  flutter_rust_bridge: ">=2.13.0 <2.13.1"
+  hooks: ">=1.0.0 <3.0.0"
+  code_assets: ">=1.0.0 <3.0.0"
+  xml: ^6.5.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.8

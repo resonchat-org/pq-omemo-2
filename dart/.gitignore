@@ -1,0 +1,5 @@
+.dart_tool/
+pubspec.lock
+rust/target/
+build/
+.skip_omemo_pq_hook
