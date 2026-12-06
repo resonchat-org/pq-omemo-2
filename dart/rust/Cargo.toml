@@ -1,0 +1,53 @@
+[package]
+name = "omemo_pq_frb"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Flutter Rust Bridge bindings of omemo_pq (monocles PQ-OMEMO2) over the pq-omemo-2 libsignal fork"
+license = "AGPL-3.0-only"
+publish = false
+
+[lib]
+name = "omemo_pq_frb"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+# Standalone workspace: this crate lives inside the pq-omemo-2 tree but is not a
+# member of its workspace. The protocol crates below still resolve their
+# `workspace = true` dependencies against the pq-omemo-2 root.
+[workspace]
+
+# Everything here is already in the protocol crate's dependency tree; keep it
+# that way so the binding adds no crates of its own.
+[dependencies]
+flutter_rust_bridge = "=2.13.0"
+libsignal-protocol = { path = "../../rust/protocol", features = ["mlkem1024"] }
+signal-crypto = { path = "../../rust/crypto" }
+async-trait = "0.1.79"
+futures = { version = "0.3", default-features = false, features = ["executor"] }
+hex = "0.4"
+rand = "0.9.4"
+sha3 = "0.10"
+subtle = "2.6"
+zeroize = "1.8.2"
+
+# Not new crates either: both getrandom versions are already in the graph. In
+# the browser each needs its `wasm_js` backend switched on by feature, or the
+# wasm32 build fails inside getrandom. Cargo unions features per version, so
+# naming them here enables the backend for every crate that reaches them. 0.3
+# also needs the `getrandom_backend` cfg from .cargo/config.toml.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.3", features = ["wasm_js"] }
+getrandom_04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[profile.release]
+lto = true
+opt-level = 3
+strip = true
+
+# Rust emits bulk-memory and saturating float conversions by default; older
+# wasm-opt releases reject them unless told.
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-O3", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(frb_expand)"] }
