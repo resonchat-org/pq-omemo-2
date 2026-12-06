@@ -26,7 +26,10 @@ class InMemoryPQStore(PQStore):
         self._signed: dict[int, tuple[bytes, bytes, bytes, int]] = {}
         self._current_spk = 0
         self._kem: dict[int, tuple[bytes, bytes, bytes, bool]] = {}
+        self._kem_created: dict[int, int] = {}
         self._current_kem_spk = 0
+        self._next_pre_key_id = 1
+        self._next_kem_id = 1
         self._sessions: dict[tuple[str, int], bytes] = {}
         self._active: dict[str, set[int]] = {}
         self._last_resort: set[tuple[int, int, bytes]] = set()
@@ -155,7 +158,7 @@ class InMemoryPQStore(PQStore):
 
     def pin_pq_identity_if_absent(
         self, recipient_id: str, identity_key: bytes, pq_identity: bytes
-    ) -> bytes | None:
+    ) -> bytes:
         key = (recipient_id, identity_key)
         if key in self._pins:
             return self._pins[key]
@@ -178,8 +181,10 @@ class InMemoryPQStore(PQStore):
     def load_pending_pre_keys(self) -> list[tuple[int, bytes, bytes]]:
         return [(i, pub, rec) for i, (pub, rec) in self._prekeys.items()]
 
-    def get_current_pre_key_id(self) -> int | None:
-        return max(self._prekeys) if self._prekeys else None
+    def allocate_pre_key_ids(self, count: int) -> int:
+        start = self._next_pre_key_id
+        self._next_pre_key_id += count
+        return start
 
     def store_pre_key(self, pre_key_id: int, public: bytes, record: bytes) -> None:
         self._prekeys[pre_key_id] = (public, record)
@@ -213,6 +218,9 @@ class InMemoryPQStore(PQStore):
             if sid != self._current_spk and self._signed[sid][3] < older_than:
                 del self._signed[sid]
 
+    def load_signed_pre_key_records(self) -> list[bytes]:
+        return [rec for _pub, _sig, rec, _ts in self._signed.values()]
+
     def get_kem_pre_key_count(self) -> int:
         return sum(1 for _k, v in self._kem.items() if not v[3])
 
@@ -223,9 +231,10 @@ class InMemoryPQStore(PQStore):
             if not last
         ]
 
-    def get_current_kem_pre_key_id(self) -> int | None:
-        ids = [i for i, v in self._kem.items() if not v[3]]
-        return max(ids) if ids else None
+    def allocate_kem_pre_key_ids(self, count: int) -> int:
+        start = self._next_kem_id
+        self._next_kem_id += count
+        return start
 
     def store_kem_pre_key(
         self,
@@ -237,12 +246,29 @@ class InMemoryPQStore(PQStore):
         last_resort: bool,
     ) -> None:
         self._kem[kem_id] = (public, signature, record, last_resort)
+        self._kem_created[kem_id] = int(time.time())
         if last_resort:
             self._current_kem_spk = kem_id
 
     def load_kem_signed_pre_key(self) -> tuple[int, bytes, bytes, bytes]:
         pub, sig, rec, _ = self._kem[self._current_kem_spk]
         return self._current_kem_spk, pub, sig, rec
+
+    def load_last_resort_kem_records(self) -> list[bytes]:
+        return [rec for _pub, _sig, rec, last in self._kem.values() if last]
+
+    def is_last_resort_kem_pre_key(self, kem_id: int) -> bool:
+        entry = self._kem.get(kem_id)
+        return entry is not None and entry[3]
+
+    def remove_old_last_resort_kem_keys(self, older_than: int) -> None:
+        for kid, (_pub, _sig, _rec, last) in list(self._kem.items()):
+            if (
+                last
+                and kid != self._current_kem_spk
+                and self._kem_created[kid] < older_than
+            ):
+                del self._kem[kid]
 
     def remove_kem_pre_key(self, kem_id: int) -> None:
         self._kem.pop(kem_id, None)
@@ -263,6 +289,9 @@ class InMemoryPQStore(PQStore):
             return False
         self._last_resort.add(tup)
         return True
+
+    def load_last_resort_uses(self) -> list[tuple[int, int, bytes]]:
+        return list(self._last_resort)
 
     def prune_last_resort_by_missing_keys(self) -> None:
         alive = set(self._kem)

@@ -26,7 +26,6 @@ class OMEMOPQConfig:
     unacknowledged_count: int = 2000
     heartbeat_counter: int = 53
     max_devices_per_jid: int = 128
-    max_key_candidates: int = 8
 
 
 @dataclass
@@ -78,11 +77,24 @@ class PqAuthSignature:
 
 
 @dataclass
+class DecryptedMessage:
+    body: str
+    # Non-body SCE <content> children, to be re-injected onto the outer stanza.
+    metadata_xml: str
+    fingerprint: str
+    trust: OMEMOTrust
+    # Send an empty message back: session completion after a kex, or the
+    # XEP-0384 heartbeat (proto §4.10).
+    reply_with_empty: bool = False
+
+
+@dataclass
 class OMEMOPQMessage:
     sid: int
     keys: dict[str, dict[int, tuple[bytes, bool]]]  # jid -> rid -> (key, prekey)
     payload: bytes | None
     commit: bytes | None = None
     pq_auth: PqAuthSignature | None = None
-    # Flat view for classic-style callers (own-jid keys only)
-    flat_keys: dict[int, tuple[bytes, bool]] = field(default_factory=dict)
+    # Every <key> as written (jid, rid, key, kex): one device may hold several
+    # keys, and pq-auth covers all kex ones, not just one per device.
+    entries: list[tuple[str, int, bytes, bool]] = field(default_factory=list)

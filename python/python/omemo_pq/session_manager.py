@@ -8,16 +8,21 @@ import logging
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Iterable
+from dataclasses import dataclass
 
-from omemo_pq import _native
-from omemo_pq.const import ML_KEM_1024_TAG, NS_OMEMO_PQ, OMEMOTrust
+from omemo_pq import _native, session_remote_identity
+from omemo_pq.const import MAX_KEY_CANDIDATES, ML_KEM_1024_TAG, NS_OMEMO_PQ, OMEMOTrust
 from omemo_pq.exceptions import (
+    BrokenSession,
     DecryptionFailed,
+    DuplicateMessage,
     InvalidBundle,
     KeyExchangeMessage,
     MessageNotForDevice,
     NoDevicesFound,
     PqAuthFailed,
+    PqIdentityChanged,
     SelfMessage,
 )
 from omemo_pq.observable import Observable
@@ -28,12 +33,12 @@ from omemo_pq.payload import (
     decrypt_sce_payload,
     encrypt_sce_payload,
     new_message_key,
-    parse_sce_body,
-    parse_sce_metadata_xml,
+    parse_sce_envelope,
     sce_is_empty_envelope,
 )
 from omemo_pq.store import PQStore
 from omemo_pq.structs import (
+    DecryptedMessage,
     OMEMOPQBundle,
     OMEMOPQConfig,
     OMEMOPQMessage,
@@ -42,6 +47,16 @@ from omemo_pq.structs import (
 )
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _PendingIdentity:
+    address: str
+    device: int
+    identity_key: bytes
+    pq_ik: bytes
+    replaced: bool
+
 
 class OMEMOPQSessionManager(Observable):
     def __init__(
@@ -59,13 +74,19 @@ class OMEMOPQSessionManager(Observable):
         self._device_store: dict[str, set[int]] = defaultdict(set)
         self._group_member_store: dict[str, set[str]] = defaultdict(set)
         self._lock = threading.RLock()
-        self._last_sce_metadata: str = ""
+        # (address, device) -> sender ratchet key we last sent a heartbeat for.
+        self._heartbeat_ratchet_keys: dict[tuple[str, int], bytes] = {}
+        # (address, device) -> ratchet key of the kex chain we already completed.
+        self._completed_ratchet_keys: dict[tuple[str, int], bytes] = {}
 
         if storage.needs_init():
             self._log.info("Generating PQ OMEMO2 keys")
             self._our_device_id = self._generate_keys()
         else:
             self._our_device_id = storage.get_our_device_id()
+        purged = storage.purge_non_mlkem1024_keys()
+        if purged:
+            self._log.info("Purged %s non-ML-KEM-1024 KEM keys", purged)
 
         self._engine = _native.ProtocolEngine(
             our_address,
@@ -87,15 +108,18 @@ class OMEMOPQSessionManager(Observable):
         self._log.info("Our PQ device id: %s", self._our_device_id)
 
     def _hydrate_engine_keys(self) -> None:
+        # Superseded signed / last-resort keys stay usable for handshakes still
+        # in flight against an older bundle.
         for _id, _pub, record in self._storage.load_pending_pre_keys():
             self._engine.store_pre_key(record)
-        spk_id = self._storage.get_current_signed_pre_key_id()
-        _pub, _sig, record = self._storage.load_signed_pre_key(spk_id)
-        self._engine.store_signed_pre_key(record)
+        for record in self._storage.load_signed_pre_key_records():
+            self._engine.store_signed_pre_key(record)
         for _id, _pub, _sig, record in self._storage.load_pending_kem_pre_keys():
             self._engine.store_kem_pre_key(record)
-        _kid, _kpub, _ksig, krecord = self._storage.load_kem_signed_pre_key()
-        self._engine.store_kem_pre_key(krecord)
+        for record in self._storage.load_last_resort_kem_records():
+            self._engine.store_kem_pre_key(record)
+        for kem_id, spk_id, base_key in self._storage.load_last_resort_uses():
+            self._engine.mark_kem_base_key_seen(kem_id, spk_id, base_key)
 
     def _generate_keys(self) -> int:
         ik_pub, ik_priv = _native.generate_identity_key_pair()
@@ -109,8 +133,9 @@ class OMEMOPQSessionManager(Observable):
             spk_id, spk_pub, spk_sig, spk_rec, int(time.time())
         )
 
-        kem_id, kem_pub, kem_sig, kem_rec = _native.generate_kem_pre_key(1, ik_priv)
-        assert kem_pub[0] == ML_KEM_1024_TAG
+        kem_id, kem_pub, kem_sig, kem_rec = _native.generate_kem_pre_key(
+            self._storage.allocate_kem_pre_key_ids(1), ik_priv
+        )
         self._storage.store_kem_pre_key(
             kem_id, kem_pub, kem_sig, kem_rec, last_resort=True
         )
@@ -120,34 +145,26 @@ class OMEMOPQSessionManager(Observable):
         return device_id
 
     def _generate_pre_keys(self, count: int) -> None:
-        start = (self._storage.get_current_pre_key_id() or 0) + 1
+        start = self._storage.allocate_pre_key_ids(count)
         for i in range(count):
             pk_id, pub, rec = _native.generate_pre_key(start + i)
             self._storage.store_pre_key(pk_id, pub, rec)
 
     def _generate_kem_pre_keys(self, count: int) -> None:
         ik_priv = self._storage.get_identity_private()
-        start = (self._storage.get_current_kem_pre_key_id() or 1) + 1
+        start = self._storage.allocate_kem_pre_key_ids(count)
         for i in range(count):
             kid, pub, sig, rec = _native.generate_kem_pre_key(start + i, ik_priv)
-            if pub[0] != ML_KEM_1024_TAG:
-                raise RuntimeError("non-ML-KEM-1024 key generated")
             self._storage.store_kem_pre_key(kid, pub, sig, rec, last_resort=False)
 
     def get_our_device(self) -> int:
         return self._our_device_id
 
-    @property
-    def last_sce_metadata(self) -> str:
-        """Non-body SCE <content> children from the last successful decrypt."""
-        return self._last_sce_metadata
-
     def get_our_identity(self) -> tuple[int, bytes]:
         return self._our_device_id, self._storage.get_identity_public()
 
-    def get_our_fingerprint(self, *, formatted: bool = False) -> str:
-        fp = _native.classical_fingerprint(self._storage.get_identity_public())
-        return fp  # formatting left to UI
+    def get_our_fingerprint(self) -> str:
+        return _native.classical_fingerprint(self._storage.get_identity_public())
 
     def get_our_hybrid_fingerprint(self) -> str:
         return _native.hybrid_fingerprint(
@@ -159,7 +176,6 @@ class OMEMOPQSessionManager(Observable):
             self._check_pre_key_count()
             self._check_kem_pre_key_count()
             self._cycle_signed_pre_key()
-            self._storage.purge_non_mlkem1024_keys()
 
             otpks: list[PreKey] = [
                 {"key": pub, "id": pk_id, "sig": None}
@@ -206,42 +222,13 @@ class OMEMOPQSessionManager(Observable):
 
     def build_session(self, address: str, bundle: OMEMOPQBundle) -> None:
         with self._lock:
-            if not bundle.kem_spk["key"] or bundle.kem_spk["key"][0] != ML_KEM_1024_TAG:
-                raise InvalidBundle("missing or non-ML-KEM-1024 kem-spk")
-            if not bundle.pq_ik or not bundle.pq_sig or not bundle.ik_sig:
-                raise InvalidBundle("missing hybrid identity signatures")
-            for k in bundle.kem_otpks:
-                if k["key"][0] != ML_KEM_1024_TAG:
-                    raise InvalidBundle("non-ML-KEM-1024 one-time KEM key")
-
-            one_time = [(p["id"], p["key"]) for p in bundle.kem_otpks]
-            kem_binding = bytes(
-                _native.compute_kem_binding(
-                    bundle.kem_spk["id"], bundle.kem_spk["key"], one_time
-                )
+            kem_binding = self._verify_bundle(bundle)
+            identity = self._check_identity(
+                address, bundle.device_id, bundle.ik, bundle.pq_ik
             )
-            if not _native.verify_bundle_transcript(
-                bundle.ik,
-                bundle.pq_ik,
-                bundle.pq_sig,
-                bundle.ik_sig,
-                bundle.spk["id"],
-                bundle.spk["key"],
-                kem_binding,
-            ):
-                raise InvalidBundle("bundle transcript verification failed")
-
-            pinned = self._storage.pin_pq_identity_if_absent(
-                address, bundle.ik, bundle.pq_ik
-            )
-            if pinned is not None and pinned != bundle.pq_ik:
-                raise InvalidBundle("pq-ik does not match pin")
 
             otpk = bundle.pick_prekey()
             kem = bundle.pick_kem_prekey()
-            if kem["key"][0] != ML_KEM_1024_TAG:
-                raise InvalidBundle("selected KEM key not ML-KEM-1024")
-
             self._engine.process_bundle(
                 address,
                 bundle.device_id,
@@ -259,9 +246,94 @@ class OMEMOPQSessionManager(Observable):
                 bundle.ik_sig,
                 kem_binding,
             )
+            self._commit_identity(identity)
             self._persist_session(address, bundle.device_id)
-            self._storage.save_identity(address, bundle.ik)
             self.add_device(address, bundle.device_id)
+
+    def verify_hybrid_fingerprint(
+        self, address: str, bundle: OMEMOPQBundle, hybrid: str
+    ) -> bool:
+        """Out-of-band check of a scanned ``omemo-pq-hfp-`` value (§10.1).
+
+        The only path allowed to replace a pq-ik pin: the user authenticated
+        the hybrid fingerprint, which commits to the post-quantum key.
+        """
+        with self._lock:
+            self._verify_bundle(bundle)
+            if _native.hybrid_fingerprint(bundle.ik, bundle.pq_ik) != hybrid.lower():
+                return False
+            self._storage.replace_pq_identity_pin(address, bundle.ik, bundle.pq_ik)
+            self._storage.set_trust(address, bundle.ik, OMEMOTrust.VERIFIED)
+            return True
+
+    def _check_identity(
+        self, address: str, device: int, identity_key: bytes, pq_ik: bytes
+    ) -> _PendingIdentity:
+        """Refuse a key before libsignal sees it; nothing is stored yet.
+
+        The writes happen in :meth:`_commit_identity` once the session was
+        actually established (monocles saves identities from inside libsignal),
+        so a forged bundle or kex leaves no trace.
+        """
+        if identity_key == self._storage.get_identity_public():
+            # Our own key on someone else's device would inherit VERIFIED.
+            raise InvalidBundle("remote device presents our own identity key")
+        pinned = self._storage.get_pinned_pq_identity(address, identity_key)
+        if pinned is not None and pinned != pq_ik:
+            raise PqIdentityChanged("pq-ik does not match existing pin")
+        record = self._storage.load_session(address, device)
+        previous = session_remote_identity(record) if record is not None else None
+        # A key that replaces the one an existing session pins starts UNDECIDED
+        # even under blind trust (monocles isReplacingPinnedIdentity).
+        replaced = (
+            previous is not None
+            and bytes(previous) != identity_key
+            and self._storage.get_trust_for_identity(address, identity_key) is None
+        )
+        return _PendingIdentity(address, device, identity_key, pq_ik, replaced)
+
+    def _commit_identity(self, identity: _PendingIdentity) -> None:
+        # _check_identity already refused a pin mismatch under the same lock.
+        self._storage.pin_pq_identity_if_absent(
+            identity.address, identity.identity_key, identity.pq_ik
+        )
+        self._storage.save_identity(identity.address, identity.identity_key)
+        if identity.replaced:
+            self._log.warning(
+                "Identity key of %s:%s changed", identity.address, identity.device
+            )
+            self._storage.set_trust(
+                identity.address, identity.identity_key, OMEMOTrust.UNDECIDED
+            )
+
+    @staticmethod
+    def _verify_bundle(bundle: OMEMOPQBundle) -> bytes:
+        """Check key types and both v4 signatures; returns the KEM binding."""
+        if not bundle.kem_spk["key"] or bundle.kem_spk["key"][0] != ML_KEM_1024_TAG:
+            raise InvalidBundle("missing or non-ML-KEM-1024 kem-spk")
+        if not bundle.pq_ik or not bundle.pq_sig or not bundle.ik_sig:
+            raise InvalidBundle("missing hybrid identity signatures")
+        for k in bundle.kem_otpks:
+            if k["key"][0] != ML_KEM_1024_TAG:
+                raise InvalidBundle("non-ML-KEM-1024 one-time KEM key")
+
+        one_time = [(p["id"], p["key"]) for p in bundle.kem_otpks]
+        kem_binding = bytes(
+            _native.compute_kem_binding(
+                bundle.kem_spk["id"], bundle.kem_spk["key"], one_time
+            )
+        )
+        if not _native.verify_bundle_transcript(
+            bundle.ik,
+            bundle.pq_ik,
+            bundle.pq_sig,
+            bundle.ik_sig,
+            bundle.spk["id"],
+            bundle.spk["key"],
+            kem_binding,
+        ):
+            raise InvalidBundle("bundle transcript verification failed")
+        return kem_binding
 
     def _persist_session(self, address: str, device_id: int) -> None:
         exported = self._engine.export_session(address, device_id)
@@ -275,7 +347,12 @@ class OMEMOPQSessionManager(Observable):
         *,
         groupchat: bool = False,
         extra_content: str = "",
+        sce_to: str | None = None,
     ) -> OMEMOPQMessage | None:
+        """``sce_to`` is the SCE/AEAD recipient when it differs from the
+        keyed ``address``: the room bare JID for a MUC private message.
+        """
+        to_jid = sce_to if sce_to is not None else address
         with self._lock:
             try:
                 devices = self._get_devices_for_enc(address, groupchat=groupchat)
@@ -284,131 +361,116 @@ class OMEMOPQSessionManager(Observable):
                 return None
 
             mk = new_message_key()
-            body = plaintext if plaintext else None
+            keys, kex_entries = self._encrypt_key_for_devices(mk, devices)
+            if not keys:
+                return None
+            if not self._has_remote_recipient(address, keys, groupchat=groupchat):
+                self._log.warning("No remote device key for %s; not sending", address)
+                return None
+
             sce = build_sce_xml(
-                body, self._our_address, address, extra_content=extra_content
+                plaintext or None,
+                self._our_address,
+                to_jid,
+                extra_content=extra_content,
             )
+            enc = encrypt_sce_payload(
+                sce, mk, self._our_address, to_jid, self._our_device_id
+            )
+            return self._make_message(keys, kex_entries, enc.ciphertext, enc.commit)
+
+    def encrypt_empty_message(
+        self, address: str, devices: list[int]
+    ) -> OMEMOPQMessage | None:
+        """Heal / heartbeat / session completion: empty SCE envelope (§4.10)."""
+        with self._lock:
+            mk = new_message_key()
+            keys, kex_entries = self._encrypt_key_for_devices(
+                mk, [(address, device) for device in devices]
+            )
+            if not keys:
+                return None
+            sce = build_sce_xml(None, self._our_address, address)
             enc = encrypt_sce_payload(
                 sce, mk, self._our_address, address, self._our_device_id
             )
+            return self._make_message(keys, kex_entries, enc.ciphertext, enc.commit)
 
-            keys: dict[str, dict[int, tuple[bytes, bool]]] = defaultdict(dict)
-            kex_entries: list[tuple[str, int, bytes]] = []
+    def _encrypt_key_for_devices(
+        self, mk: bytes, devices: Iterable[tuple[str, int]]
+    ) -> tuple[dict[str, dict[int, tuple[bytes, bool]]], list[tuple[str, int, bytes]]]:
+        keys: dict[str, dict[int, tuple[bytes, bool]]] = defaultdict(dict)
+        kex_entries: list[tuple[str, int, bytes]] = []
+        for addr, device in devices:
+            try:
+                ct, is_prekey = self._engine.encrypt(addr, device, mk)
+            except Exception:
+                self._log.exception("encrypt failed for %s:%s", addr, device)
+                continue
+            ct_b = bytes(ct)
+            keys[addr][device] = (ct_b, is_prekey)
+            if is_prekey:
+                kex_entries.append((addr, device, ct_b))
+            self._persist_session(addr, device)
+        return dict(keys), kex_entries
 
-            for addr, device in devices:
-                try:
-                    ct, is_prekey = self._engine.encrypt(addr, device, mk)
-                    ct_b = bytes(ct)
-                    keys[addr][device] = (ct_b, is_prekey)
-                    if is_prekey:
-                        kex_entries.append((addr, device, ct_b))
-                    self._persist_session(addr, device)
-                except Exception:
-                    self._log.exception("encrypt failed for %s:%s", addr, device)
+    def _has_remote_recipient(
+        self,
+        address: str,
+        keys: dict[str, dict[int, tuple[bytes, bool]]],
+        *,
+        groupchat: bool,
+    ) -> bool:
+        """§4.6.9: a message keyed only to our own devices must not be sent."""
+        own = self._our_address.lower()
+        if any(addr.lower() != own for addr in keys):
+            return True
+        if groupchat:
+            return not self.get_group_members(address)
+        return address.lower() == own
 
-            if not keys:
-                return None
+    def _make_message(
+        self,
+        keys: dict[str, dict[int, tuple[bytes, bool]]],
+        kex_entries: list[tuple[str, int, bytes]],
+        payload: bytes,
+        commit: bytes,
+    ) -> OMEMOPQMessage:
+        return OMEMOPQMessage(
+            sid=self._our_device_id,
+            keys=keys,
+            payload=payload,
+            commit=commit,
+            pq_auth=self._sign_kex_auth(kex_entries) if kex_entries else None,
+            entries=[
+                (jid, rid, key, kex)
+                for jid, block in keys.items()
+                for rid, (key, kex) in block.items()
+            ],
+        )
 
-            pq_auth = None
-            if kex_entries:
-                pq_ik = self._storage.get_pq_public()
-                transcript = bytes(
-                    _native.compute_kex_auth_transcript(
-                        self._our_address,
-                        self._our_device_id,
-                        self._storage.get_identity_public(),
-                        pq_ik,
-                        kex_entries,
-                    )
-                )
-                pq_auth = PqAuthSignature(
-                    pq_ik=pq_ik,
-                    pq_sig=bytes(
-                        _native.pq_identity_sign(
-                            self._storage.get_pq_keypair(), transcript
-                        )
-                    ),
-                    ik_sig=bytes(
-                        _native.classical_sign(
-                            self._storage.get_identity_private(), transcript
-                        )
-                    ),
-                )
-
-            flat = {d: v for block in keys.values() for d, v in block.items()}
-            return OMEMOPQMessage(
-                sid=self._our_device_id,
-                keys=dict(keys),
-                payload=enc.ciphertext,
-                commit=enc.commit,
-                pq_auth=pq_auth,
-                flat_keys=flat,
+    def _sign_kex_auth(
+        self, kex_entries: list[tuple[str, int, bytes]]
+    ) -> PqAuthSignature:
+        pq_ik = self._storage.get_pq_public()
+        transcript = bytes(
+            _native.compute_kex_auth_transcript(
+                self._our_address,
+                self._our_device_id,
+                self._storage.get_identity_public(),
+                pq_ik,
+                kex_entries,
             )
-
-    def encrypt_key_transport(
-        self, address: str, devices: list[int], *, empty_sce: bool = True
-    ) -> OMEMOPQMessage | None:
-        """Key-transport / heal / heartbeat. empty_sce=True emits empty SCE payload."""
-        with self._lock:
-            mk = new_message_key()
-            keys: dict[str, dict[int, tuple[bytes, bool]]] = defaultdict(dict)
-            kex_entries: list[tuple[str, int, bytes]] = []
-            for device in devices:
-                try:
-                    ct, is_prekey = self._engine.encrypt(address, device, mk)
-                    ct_b = bytes(ct)
-                    keys[address][device] = (ct_b, is_prekey)
-                    if is_prekey:
-                        kex_entries.append((address, device, ct_b))
-                    self._persist_session(address, device)
-                except Exception:
-                    self._log.exception("key-transport failed %s:%s", address, device)
-            if not keys[address]:
-                return None
-
-            payload = None
-            commit = None
-            if empty_sce:
-                sce = build_sce_xml(None, self._our_address, address)
-                enc = encrypt_sce_payload(
-                    sce, mk, self._our_address, address, self._our_device_id
-                )
-                payload = enc.ciphertext
-                commit = enc.commit
-
-            pq_auth = None
-            if kex_entries:
-                pq_ik = self._storage.get_pq_public()
-                transcript = bytes(
-                    _native.compute_kex_auth_transcript(
-                        self._our_address,
-                        self._our_device_id,
-                        self._storage.get_identity_public(),
-                        pq_ik,
-                        kex_entries,
-                    )
-                )
-                pq_auth = PqAuthSignature(
-                    pq_ik=pq_ik,
-                    pq_sig=bytes(
-                        _native.pq_identity_sign(
-                            self._storage.get_pq_keypair(), transcript
-                        )
-                    ),
-                    ik_sig=bytes(
-                        _native.classical_sign(
-                            self._storage.get_identity_private(), transcript
-                        )
-                    ),
-                )
-            return OMEMOPQMessage(
-                sid=self._our_device_id,
-                keys=dict(keys),
-                payload=payload,
-                commit=commit,
-                pq_auth=pq_auth,
-                flat_keys=dict(keys[address]),
-            )
+        )
+        return PqAuthSignature(
+            pq_ik=pq_ik,
+            pq_sig=bytes(
+                _native.pq_identity_sign(self._storage.get_pq_keypair(), transcript)
+            ),
+            ik_sig=bytes(
+                _native.classical_sign(self._storage.get_identity_private(), transcript)
+            ),
+        )
 
     def decrypt_message(
         self,
@@ -417,7 +479,7 @@ class OMEMOPQSessionManager(Observable):
         *,
         stanza_time: float | None = None,
         sce_to: str | None = None,
-    ) -> tuple[str, str, OMEMOTrust]:
+    ) -> DecryptedMessage:
         """Decrypt a PQ OMEMO2 message.
 
         ``address`` is the sender bare JID (session / SCE ``<from>``).
@@ -425,80 +487,55 @@ class OMEMOPQSessionManager(Observable):
         room bare JID for MUC (monocles / proto-XEP). Defaults to our address.
         """
         with self._lock:
-            if omemo_message.sid == self._our_device_id:
+            if (
+                omemo_message.sid == self._our_device_id
+                and address.lower() == self._our_address.lower()
+            ):
                 raise SelfMessage
 
             to_jid = sce_to if sce_to is not None else self._our_address
-
-            our_keys: dict[int, tuple[bytes, bool]] | None = None
-            own = self._our_address.lower()
-            for jid, block in omemo_message.keys.items():
-                if jid.lower() == own:
-                    our_keys = block
-                    break
-            if our_keys is None:
-                our_keys = omemo_message.flat_keys
-            if self._our_device_id not in our_keys:
-                if self._our_device_id not in omemo_message.flat_keys:
-                    raise MessageNotForDevice
-                encrypted_key, prekey = omemo_message.flat_keys[self._our_device_id]
-            else:
-                encrypted_key, prekey = our_keys[self._our_device_id]
-
-            if prekey:
-                if omemo_message.pq_auth is None:
-                    raise PqAuthFailed("missing pq-auth on kex message")
-                entries: list[tuple[str, int, bytes]] = []
-                for jid, block in omemo_message.keys.items():
-                    for rid, (data, is_pk) in block.items():
-                        if is_pk:
-                            entries.append((jid, rid, data))
-                if not entries and omemo_message.flat_keys:
-                    for rid, (data, is_pk) in omemo_message.flat_keys.items():
-                        if is_pk:
-                            entries.append((address, rid, data))
-                sender_ik = bytes(_native.extract_prekey_identity(encrypted_key))
-                pq_ik = omemo_message.pq_auth.pq_ik
-                if not pq_ik:
-                    raise PqAuthFailed("missing pq-ik in pq-auth")
-                if not _native.verify_kex_auth(
-                    address,
-                    omemo_message.sid,
-                    sender_ik,
-                    pq_ik,
-                    omemo_message.pq_auth.pq_sig,
-                    omemo_message.pq_auth.ik_sig,
-                    entries,
-                ):
-                    raise PqAuthFailed("pq-auth verification failed")
-                pinned = self._storage.pin_pq_identity_if_absent(
-                    address, sender_ik, pq_ik
-                )
-                if pinned is not None and pinned != pq_ik:
-                    raise PqAuthFailed("pq-ik does not match existing pin")
-                self._storage.save_identity(address, sender_ik)
+            candidates = self._select_our_keys(omemo_message)
+            any_kex = any(kex for _key, kex in candidates)
+            identity = None
+            if any_kex:
+                identity = self._verify_kex_auth(omemo_message, address, candidates)
 
             try:
-                mk = bytes(
-                    self._engine.decrypt(
-                        address, omemo_message.sid, encrypted_key, prekey
-                    )
+                mk, encrypted_key, prekey = self._decrypt_first(
+                    address, omemo_message.sid, candidates
                 )
-                self._persist_session(address, omemo_message.sid)
+            except _native.DuplicatedMessageError as error:
+                raise DuplicateMessage from error
+            except _native.SessionBrokenError as error:
+                self._log.warning("decrypt failed: %s", error)
+                # monocles: only a ratchet message on a lost/corrupt session
+                # is healable; a failed kex is just a failed message.
+                if any_kex:
+                    raise DecryptionFailed from error
+                raise BrokenSession from error
             except Exception as error:
                 self._log.warning("decrypt failed: %s", error)
                 raise DecryptionFailed from error
-
+            finally:
+                if any_kex:
+                    self._persist_consumed_keys()
+            # A kex identity only counts if a kex key is what decrypted.
+            if identity is not None and prekey:
+                self._commit_identity(identity)
+            self._persist_session(address, omemo_message.sid)
             self.add_device(address, omemo_message.sid)
 
             if omemo_message.payload is None:
-                raise KeyExchangeMessage
-
+                raise KeyExchangeMessage(
+                    reply_with_empty=self._needs_empty_reply(
+                        address, omemo_message.sid, encrypted_key, prekey
+                    )
+                )
             if omemo_message.commit is None:
                 raise DecryptionFailed
 
             try:
-                sce = decrypt_sce_payload(
+                sce_xml = decrypt_sce_payload(
                     omemo_message.payload,
                     mk,
                     omemo_message.commit,
@@ -509,10 +546,13 @@ class OMEMOPQSessionManager(Observable):
             except Exception as error:
                 self._log.warning("payload decrypt failed: %s", error)
                 raise DecryptionFailed from error
+            try:
+                sce = parse_sce_envelope(sce_xml)
+            except ValueError as error:
+                self._log.warning("%s", error)
+                raise DecryptionFailed from error
 
-            if not check_sce_affixes(
-                sce, expected_from=address, expected_to=to_jid
-            ):
+            if not check_sce_affixes(sce, expected_from=address, expected_to=to_jid):
                 self._log.warning(
                     "SCE affix check failed for %s (to=%s)", address, to_jid
                 )
@@ -520,57 +560,184 @@ class OMEMOPQSessionManager(Observable):
             if not check_sce_time(sce, stanza_time):
                 raise DecryptionFailed
 
+            reply_with_empty = self._needs_empty_reply(
+                address, omemo_message.sid, encrypted_key, prekey
+            )
             if sce_is_empty_envelope(sce):
-                raise KeyExchangeMessage
+                raise KeyExchangeMessage(reply_with_empty=reply_with_empty)
 
-            body = parse_sce_body(sce)
-            metadata_xml = parse_sce_metadata_xml(sce)
-            if body is None:
-                body = ""
-
-            fp = _native.classical_fingerprint(
-                self._storage.get_identity_infos(address)[0].public_key
-                if self._storage.get_identity_infos(address)
-                else b""
+            fingerprint, trust = self._lookup_sender_trust(address, omemo_message.sid)
+            return DecryptedMessage(
+                body=sce.body or "",
+                metadata_xml=sce.metadata_xml,
+                fingerprint=fingerprint,
+                trust=trust,
+                reply_with_empty=reply_with_empty,
             )
-            trust = OMEMOTrust.UNDECIDED
-            infos = self._storage.get_identity_infos(address)
-            for info in infos:
-                if info.device_id == omemo_message.sid:
-                    fp = info.classical_fingerprint
-                    trust = info.trust
-                    self._storage.set_identity_last_seen(address, info.public_key)
-                    break
 
-            if prekey:
-                self._notify("republish-bundle", self.get_bundle(NS_OMEMO_PQ))
+    def _select_our_keys(self, omemo_message: OMEMOPQMessage) -> list[tuple[bytes, bool]]:
+        """§4.6.4: our device's keys from our own JID's <keys> block only, in
+        document order and at most MAX_KEY_CANDIDATES (monocles capCandidates).
+        """
+        own = self._our_address.lower()
+        candidates = [
+            (key, kex)
+            for jid, rid, key, kex in self._message_entries(omemo_message)
+            if jid.lower() == own and rid == self._our_device_id
+        ]
+        if not candidates:
+            raise MessageNotForDevice
+        return candidates[:MAX_KEY_CANDIDATES]
 
-            if metadata_xml:
-                self._last_sce_metadata = metadata_xml
-            else:
-                self._last_sce_metadata = ""
+    @staticmethod
+    def _message_entries(
+        omemo_message: OMEMOPQMessage,
+    ) -> list[tuple[str, int, bytes, bool]]:
+        if omemo_message.entries:
+            return omemo_message.entries
+        return [
+            (jid, rid, key, kex)
+            for jid, block in omemo_message.keys.items()
+            for rid, (key, kex) in block.items()
+        ]
 
-            return body, fp, trust
+    def _decrypt_first(
+        self, address: str, device: int, candidates: list[tuple[bytes, bool]]
+    ) -> tuple[bytes, bytes, bool]:
+        """Trial-decrypt the candidates; libsignal commits state only on success."""
+        error: Exception | None = None
+        for key, kex in candidates:
+            try:
+                return bytes(self._engine.decrypt(address, device, key, kex)), key, kex
+            except Exception as candidate_error:
+                error = candidate_error
+        assert error is not None
+        raise error
 
-    def verify_pq_auth(
+    def _verify_kex_auth(
         self,
-        sender_jid: str,
-        sender_device_id: int,
-        sender_ik: bytes,
-        sender_pq_ik: bytes,
-        pq_auth: PqAuthSignature,
-        kex_entries: list[tuple[str, int, bytes]],
+        omemo_message: OMEMOPQMessage,
+        address: str,
+        candidates: list[tuple[bytes, bool]],
+    ) -> _PendingIdentity:
+        try:
+            return self._verify_kex_auth_inner(omemo_message, address, candidates)
+        except (PqAuthFailed, DecryptionFailed):
+            raise
+        except Exception as error:
+            # Malformed kex key / pq-auth material from the native layer.
+            raise DecryptionFailed(f"invalid kex: {error}") from error
+
+    def _verify_kex_auth_inner(
+        self,
+        omemo_message: OMEMOPQMessage,
+        address: str,
+        candidates: list[tuple[bytes, bool]],
+    ) -> _PendingIdentity:
+        """monocles verifyHandshake: every kex candidate for us must name the
+        same identity key, and pq-auth must sign all kex keys as written.
+        """
+        if omemo_message.pq_auth is None:
+            raise PqAuthFailed("missing pq-auth on kex message")
+        sender_ik = None
+        for key, kex in candidates:
+            if not kex:
+                continue
+            try:
+                ik = bytes(_native.extract_prekey_identity(key))
+            except Exception as error:
+                # The session cipher cannot process it either.
+                self._log.info("skip malformed kex key: %s", error)
+                continue
+            if sender_ik is not None and ik != sender_ik:
+                raise PqAuthFailed("kex keys for this device name different identities")
+            sender_ik = ik
+        if sender_ik is None:
+            raise DecryptionFailed("no parsable kex key")
+        entries = [
+            (jid, rid, key)
+            for jid, rid, key, kex in self._message_entries(omemo_message)
+            if kex
+        ]
+        pq_ik = omemo_message.pq_auth.pq_ik
+        if not pq_ik:
+            raise PqAuthFailed("missing pq-ik in pq-auth")
+        if not _native.verify_kex_auth(
+            address,
+            omemo_message.sid,
+            sender_ik,
+            pq_ik,
+            omemo_message.pq_auth.pq_sig,
+            omemo_message.pq_auth.ik_sig,
+            entries,
+        ):
+            raise PqAuthFailed("pq-auth verification failed")
+        try:
+            return self._check_identity(address, omemo_message.sid, sender_ik, pq_ik)
+        except InvalidBundle as error:
+            raise DecryptionFailed(str(error)) from error
+
+    def _needs_empty_reply(
+        self, address: str, device: int, encrypted_key: bytes, prekey: bool
     ) -> bool:
-        return bool(
-            _native.verify_kex_auth(
-                sender_jid,
-                sender_device_id,
-                sender_ik,
-                sender_pq_ik,
-                pq_auth.pq_sig,
-                pq_auth.ik_sig,
-                kex_entries,
-            )
+        """Session completion after a kex, or XEP-0384 heartbeat (§4.10).
+
+        Only towards devices we already trust and encrypt to.
+        """
+        if not self._storage.is_trusted(address, device):
+            return False
+        ratchet_key, counter = _native.ratchet_position(encrypted_key, prekey)
+        ratchet_key = bytes(ratchet_key)
+        if prekey:
+            # The peer resends kex messages on one chain until it hears back;
+            # complete that session once, not once per message.
+            seen = self._completed_ratchet_keys
+        elif counter >= self._config.heartbeat_counter:
+            seen = self._heartbeat_ratchet_keys
+        else:
+            return False
+        if seen.get((address, device)) == ratchet_key:
+            return False
+        seen[(address, device)] = ratchet_key
+        return True
+
+    def _persist_consumed_keys(self) -> None:
+        """Mirror what libsignal consumed into the store (monocles flushPreKeys).
+
+        One-time EC/KEM keys are deleted; a last-resort KEM use is recorded so
+        its replay is refused after a restart. Republish only when the
+        published key set actually changed.
+        """
+        pre_keys, kem_uses = self._engine.drain_consumed_keys()
+        changed = False
+        for pre_key_id in pre_keys:
+            self._storage.remove_pre_key(pre_key_id)
+            changed = True
+        for kem_id, spk_id, base_key in kem_uses:
+            if self._storage.is_last_resort_kem_pre_key(kem_id):
+                self._storage.mark_last_resort_used(kem_id, spk_id, bytes(base_key))
+                continue
+            self._storage.remove_kem_pre_key(kem_id)
+            self._engine.remove_kem_pre_key(kem_id)
+            changed = True
+        if changed:
+            self._notify("republish-bundle", self.get_bundle(NS_OMEMO_PQ))
+
+    def _lookup_sender_trust(self, address: str, device: int) -> tuple[str, OMEMOTrust]:
+        infos = self._storage.get_identity_infos(address)
+        for info in infos:
+            if info.device_id == device:
+                self._storage.set_identity_last_seen(address, info.public_key)
+                return info.classical_fingerprint, info.trust
+        record = self._storage.load_session(address, device)
+        identity_key = session_remote_identity(record) if record is not None else None
+        if identity_key is None:
+            return "", OMEMOTrust.UNDECIDED
+        identity_key = bytes(identity_key)
+        trust = self._storage.get_trust_for_identity(address, identity_key)
+        return (
+            _native.classical_fingerprint(identity_key),
+            OMEMOTrust.UNDECIDED if trust is None else trust,
         )
 
     def set_trust(self, address: str, identity_key: bytes, trust: OMEMOTrust) -> None:
@@ -673,12 +840,13 @@ class OMEMOPQSessionManager(Observable):
     ) -> set[tuple[str, int]]:
         devices: list[tuple[str, int]] = []
         if groupchat:
-            for member in self._group_member_store[address]:
+            # Own devices are added below; never key our own sending device.
+            for member in self.get_group_members(address):
                 for d in self.get_devices(member):
                     if self._storage.is_trusted(member, d):
                         devices.append((member, d))
         else:
-            for d in self.get_devices(address):
+            for d in self.get_devices(address, without_self=True):
                 if self._storage.is_trusted(address, d):
                     devices.append((address, d))
         for d in self.get_devices(self._our_address, without_self=True):
@@ -706,12 +874,13 @@ class OMEMOPQSessionManager(Observable):
         now = int(time.time())
         spk_id = self._storage.get_current_signed_pre_key_id()
         ts = self._storage.get_signed_pre_key_timestamp(spk_id)
-        if ts < now - self._config.spk_cycle_seconds:
+        # A stamp in the future (clock jump) counts as due, like monocles.
+        if ts > now or ts < now - self._config.spk_cycle_seconds:
             ik_priv = self._storage.get_identity_private()
             new_id = spk_id + 1
             _id, pub, sig, rec = _native.generate_signed_pre_key(new_id, ik_priv)
             self._storage.store_signed_pre_key(_id, pub, sig, rec, now)
-            kem_id = self._storage.load_kem_signed_pre_key()[0] + 1
+            kem_id = self._storage.allocate_kem_pre_key_ids(1)
             kid, kpub, ksig, krec = _native.generate_kem_pre_key(kem_id, ik_priv)
             self._storage.store_kem_pre_key(
                 kid, kpub, ksig, krec, last_resort=True
@@ -721,3 +890,7 @@ class OMEMOPQSessionManager(Observable):
         self._storage.remove_old_signed_pre_keys(
             now - self._config.spk_archive_seconds
         )
+        self._storage.remove_old_last_resort_kem_keys(
+            now - self._config.spk_archive_seconds
+        )
+        self._storage.prune_last_resort_by_missing_keys()

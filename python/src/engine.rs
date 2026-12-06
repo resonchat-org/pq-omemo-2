@@ -31,6 +31,25 @@ fn random_device_id() -> u32 {
     }
 }
 
+/// Sender ratchet key and chain counter of a received ratchet message
+/// (XEP-0384 heartbeat rule: reply once per ratchet key at counter >= 53).
+#[pyfunction]
+pub(crate) fn ratchet_position<'py>(
+    py: Python<'py>,
+    ciphertext: &[u8],
+    is_prekey: bool,
+) -> PyResult<(Bound<'py, PyBytes>, u32)> {
+    let (ratchet_key, counter) = if is_prekey {
+        let msg = PreKeySignalMessage::try_from(ciphertext).map_err(py_err)?;
+        let inner = msg.message();
+        (inner.sender_ratchet_key().serialize(), inner.counter())
+    } else {
+        let msg = SignalMessage::try_from(ciphertext).map_err(py_err)?;
+        (msg.sender_ratchet_key().serialize(), msg.counter())
+    };
+    Ok((PyBytes::new(py, &ratchet_key), counter))
+}
+
 #[pyclass]
 pub(crate) struct ProtocolEngine {
     store: InMemSignalProtocolStore,
@@ -78,8 +97,10 @@ impl ProtocolEngine {
             };
         let device = device_id.unwrap_or_else(random_device_id);
         let reg = registration_id.unwrap_or(device);
+        let mut store = InMemSignalProtocolStore::new(ik_pair, reg).map_err(py_err)?;
+        store.identity_store.trust_all_identities();
         Ok(Self {
-            store: InMemSignalProtocolStore::new(ik_pair, reg).map_err(py_err)?,
+            store,
             our_name,
             our_device_id: device,
             pq_public: pq_pub,
@@ -131,10 +152,56 @@ impl ProtocolEngine {
         block(self.store.remove_pre_key(PreKeyId::from(pre_key_id)))
     }
 
-    fn remove_kem_pre_key(&mut self, _kem_pre_key_id: u32) -> PyResult<()> {
-        // libsignal KyberPreKeyStore has no delete; one-time keys are marked used
-        // via mark_kyber_pre_key_used. Persistence deletion is owned by Python PQStore.
+    fn remove_kem_pre_key(&mut self, kem_pre_key_id: u32) {
+        self.store
+            .kyber_pre_key_store
+            .remove_kyber_pre_key(KyberPreKeyId::from(kem_pre_key_id));
+    }
+
+    /// Restore a persisted last-resort KEM use so its replay stays refused.
+    fn mark_kem_base_key_seen(
+        &mut self,
+        kem_pre_key_id: u32,
+        signed_pre_key_id: u32,
+        base_key: &[u8],
+    ) -> PyResult<()> {
+        let base_key = PublicKey::deserialize(base_key).map_err(py_err)?;
+        self.store.kyber_pre_key_store.mark_base_key_seen(
+            KyberPreKeyId::from(kem_pre_key_id),
+            SignedPreKeyId::from(signed_pre_key_id),
+            base_key,
+        );
         Ok(())
+    }
+
+    /// Keys the protocol consumed since the last call:
+    /// (one-time EC prekey ids, [(kem id, signed prekey id, base key)]).
+    #[allow(clippy::type_complexity)]
+    fn drain_consumed_keys<'py>(
+        &mut self,
+        py: Python<'py>,
+    ) -> (Vec<u32>, Vec<(u32, u32, Bound<'py, PyBytes>)>) {
+        let pre_keys = self
+            .store
+            .pre_key_store
+            .drain_consumed()
+            .into_iter()
+            .map(u32::from)
+            .collect();
+        let kem = self
+            .store
+            .kyber_pre_key_store
+            .drain_used()
+            .into_iter()
+            .map(|(kem_id, spk_id, base_key)| {
+                (
+                    u32::from(kem_id),
+                    u32::from(spk_id),
+                    PyBytes::new(py, &base_key.serialize()),
+                )
+            })
+            .collect();
+        (pre_keys, kem)
     }
 
     #[pyo3(signature = (

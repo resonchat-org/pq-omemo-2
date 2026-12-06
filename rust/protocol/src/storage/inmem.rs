@@ -26,6 +26,7 @@ pub struct InMemIdentityKeyStore {
     key_pair: IdentityKeyPair,
     registration_id: u32,
     known_keys: HashMap<ProtocolAddress, IdentityKey>,
+    trust_all: bool,
 }
 
 impl InMemIdentityKeyStore {
@@ -38,7 +39,14 @@ impl InMemIdentityKeyStore {
             key_pair,
             registration_id,
             known_keys: HashMap::new(),
+            trust_all: false,
         }
+    }
+
+    /// Leave trust decisions to the caller: every identity is accepted, so a
+    /// replaced key never fails a session (monocles OMEMO2 isTrustedIdentity).
+    pub fn trust_all_identities(&mut self) {
+        self.trust_all = true;
     }
 
     /// Clear the mapping of known keys.
@@ -81,6 +89,9 @@ impl traits::IdentityKeyStore for InMemIdentityKeyStore {
         identity: &IdentityKey,
         _direction: traits::Direction,
     ) -> Result<bool> {
+        if self.trust_all {
+            return Ok(true);
+        }
         match self.known_keys.get(address) {
             None => {
                 Ok(true) // first use
@@ -101,6 +112,7 @@ impl traits::IdentityKeyStore for InMemIdentityKeyStore {
 #[derive(Clone)]
 pub struct InMemPreKeyStore {
     pre_keys: HashMap<PreKeyId, PreKeyRecord>,
+    consumed: Vec<PreKeyId>,
 }
 
 impl InMemPreKeyStore {
@@ -108,7 +120,13 @@ impl InMemPreKeyStore {
     pub fn new() -> Self {
         Self {
             pre_keys: HashMap::new(),
+            consumed: Vec::new(),
         }
+    }
+
+    /// Ids removed by the protocol (consumed one-time keys) since the last call.
+    pub fn drain_consumed(&mut self) -> Vec<PreKeyId> {
+        std::mem::take(&mut self.consumed)
     }
 
     /// Returns all registered pre-key ids
@@ -141,7 +159,9 @@ impl traits::PreKeyStore for InMemPreKeyStore {
 
     async fn remove_pre_key(&mut self, id: PreKeyId) -> Result<()> {
         // If id does not exist this silently does nothing
-        self.pre_keys.remove(&id);
+        if self.pre_keys.remove(&id).is_some() {
+            self.consumed.push(id);
+        }
         Ok(())
     }
 }
@@ -201,6 +221,7 @@ impl traits::SignedPreKeyStore for InMemSignedPreKeyStore {
 pub struct InMemKyberPreKeyStore {
     kyber_pre_keys: HashMap<KyberPreKeyId, KyberPreKeyRecord>,
     base_keys_seen: HashMap<(KyberPreKeyId, SignedPreKeyId), Vec<PublicKey>>,
+    used: Vec<(KyberPreKeyId, SignedPreKeyId, PublicKey)>,
 }
 
 impl InMemKyberPreKeyStore {
@@ -209,6 +230,33 @@ impl InMemKyberPreKeyStore {
         Self {
             kyber_pre_keys: HashMap::new(),
             base_keys_seen: HashMap::new(),
+            used: Vec::new(),
+        }
+    }
+
+    /// (kyber id, signed prekey id, base key) of every use since the last call.
+    pub fn drain_used(&mut self) -> Vec<(KyberPreKeyId, SignedPreKeyId, PublicKey)> {
+        std::mem::take(&mut self.used)
+    }
+
+    /// Drop a consumed one-time key.
+    pub fn remove_kyber_pre_key(&mut self, kyber_prekey_id: KyberPreKeyId) {
+        self.kyber_pre_keys.remove(&kyber_prekey_id);
+    }
+
+    /// Restore a persisted last-resort use so a replay is refused after restart.
+    pub fn mark_base_key_seen(
+        &mut self,
+        kyber_prekey_id: KyberPreKeyId,
+        ec_prekey_id: SignedPreKeyId,
+        base_key: PublicKey,
+    ) {
+        let seen = self
+            .base_keys_seen
+            .entry((kyber_prekey_id, ec_prekey_id))
+            .or_default();
+        if !seen.contains(&base_key) {
+            seen.push(base_key);
         }
     }
 
@@ -261,6 +309,7 @@ impl traits::KyberPreKeyStore for InMemKyberPreKeyStore {
             ));
         }
         base_keys_seen.push(*base_key);
+        self.used.push((kyber_prekey_id, ec_prekey_id, *base_key));
         Ok(())
     }
 }

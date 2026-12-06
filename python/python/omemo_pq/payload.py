@@ -7,22 +7,17 @@ from __future__ import annotations
 import os
 import re
 import time
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime
 from xml.sax.saxutils import escape
 
 from omemo_pq import _native
-from omemo_pq.const import PAYLOAD_CUSTOMIZATION, TIME_SKEW_SECONDS
+from omemo_pq.const import NS_SCE, TIME_SKEW_SECONDS
 
-# Re-export native crypto (stable Python API for session_manager / tests).
-kmac256 = _native.kmac256
+# Native binding helpers, re-exported for direct checks.
 context_binding = _native.context_binding
 key_commitment = _native.key_commitment
-
-
-def derive_payload_keys(message_key: bytes, binding: bytes) -> tuple[bytes, bytes]:
-    derived = kmac256(message_key, binding, PAYLOAD_CUSTOMIZATION, 44)
-    return derived[:32], derived[32:44]
 
 
 @dataclass
@@ -64,24 +59,33 @@ def decrypt_sce_payload(
     )
 
 
-def padme_size(length: int) -> int:
-    if length <= 0:
-        return 1
-    e = length.bit_length() - 1
-    s = max(e - 3, 0)
-    mask = (1 << s) - 1
-    return (length + mask) & ~mask if mask else length
+PAD_BUCKET = 256
 
 
-def make_rpad(content_len: int) -> str:
+def padded_envelope_length(unpadded: int) -> int:
+    """Padmé over (L + 1), rounded up to 256 bytes (proto §4.6.3).
+
+    Always at least one byte larger than ``unpadded`` so <rpad> is never empty.
+    """
+    x = unpadded + 1
+    e = x.bit_length() - 1
+    s = e.bit_length()
+    mask = (1 << (e - s)) - 1
+    padme = (x + mask) & ~mask
+    return -(-padme // PAD_BUCKET) * PAD_BUCKET
+
+
+def make_rpad(unpadded_len: int) -> str:
     """Printable padding; receivers MUST ignore rpad content (§4.6.0)."""
-    target = padme_size(max(content_len, 1))
-    need = max(1, target - content_len)
-    alphabet = (
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
-    )
+    need = padded_envelope_length(unpadded_len) - unpadded_len
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     raw = os.urandom(need)
     return "".join(alphabet[b % len(alphabet)] for b in raw)
+
+
+# Characters XML 1.0 cannot carry; one would make the receiver's envelope
+# parse fail after its ratchet already advanced.
+_XML_INVALID = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
 def build_sce_xml(
@@ -94,6 +98,7 @@ def build_sce_xml(
     """Build SCE per proto-XEP §4.6: affixes are siblings of <content>."""
     inner = ""
     if body is not None and body != "":
+        body = _XML_INVALID.sub("", body)
         inner += f'<body xmlns="jabber:client">{escape(body)}</body>'
     inner += extra_content
 
@@ -122,75 +127,161 @@ def build_sce_xml(
     return xml.encode("utf-8")
 
 
-def parse_sce_body(sce_xml: bytes) -> str | None:
-    text = sce_xml.decode("utf-8", errors="replace")
-    c0 = text.find("<content>")
-    c1 = text.find("</content>")
-    scope = text[c0:c1] if c0 >= 0 and c1 >= 0 else text
-    m = re.search(r"<body(?:\s[^>]*)?>(.*?)</body>", scope, flags=re.DOTALL)
-    if not m:
+NS_CLIENT = "jabber:client"
+_NS_XML = "http://www.w3.org/XML/1998/namespace"
+_ATTR = {'"': "&quot;"}
+
+# §4.6.7: server-processed elements are forbidden inside <content>; a copy
+# there must never reach the outer stanza handlers.
+_SERVER_PROCESSED = frozenset(
+    {
+        "urn:xmpp:hints",
+        "urn:xmpp:sid:0",
+        "http://jabber.org/protocol/address",
+        "urn:xmpp:eme:0",
+    }
+)
+
+
+@dataclass
+class ParsedEnvelope:
+    body: str | None
+    # Non-body <content> children serialized with explicit xmlns.
+    metadata_xml: str
+    from_jid: str | None
+    to_jid: str | None
+    stamp: float | None
+
+
+def _split(tag: str) -> tuple[str, str]:
+    if tag.startswith("{"):
+        ns, local = tag[1:].split("}", 1)
+        return ns, local
+    return "", tag
+
+
+def _client_ns(ns: str) -> str:
+    # Children emitted without xmlns inherit the SCE namespace (§4.6.6).
+    return NS_CLIENT if ns in ("", NS_SCE) else ns
+
+
+def _serialize(el: ET.Element) -> str:
+    ns, local = _split(el.tag)
+    attrs = [f'xmlns="{escape(_client_ns(ns), _ATTR)}"']
+    prefixes: dict[str, str] = {}
+    for key, value in el.attrib.items():
+        a_ns, a_local = _split(key)
+        if a_ns == _NS_XML:
+            attrs.append(f'xml:{a_local}="{escape(value, _ATTR)}"')
+        elif a_ns:
+            prefix = prefixes.setdefault(a_ns, f"a{len(prefixes)}")
+            attrs.append(f'{prefix}:{a_local}="{escape(value, _ATTR)}"')
+        else:
+            attrs.append(f'{a_local}="{escape(value, _ATTR)}"')
+    attrs += [f'xmlns:{p}="{escape(n, _ATTR)}"' for n, p in prefixes.items()]
+    inner = escape(el.text or "")
+    for child in el:
+        inner += _serialize(child) + escape(child.tail or "")
+    return f"<{local} {' '.join(attrs)}>{inner}</{local}>"
+
+
+def parse_xep0082(stamp: str) -> float | None:
+    """XEP-0082 date-time (fractional seconds, Z or +-hh:mm) as UTC epoch.
+
+    Date-only or zone-less stamps are rejected, like monocles.
+    """
+    stamp = stamp.strip()
+    if "T" not in stamp:
         return None
-    body = m.group(1)
-    return body if body != "" else None
+    try:
+        parsed = datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.timestamp()
 
 
-_SCE_STRUCTURAL = frozenset({"from", "to", "rpad", "time", "body"})
+def _bare(jid: str | None) -> str | None:
+    if jid is None:
+        return None
+    return jid.split("/", 1)[0].lower()
 
 
-def parse_sce_metadata_xml(sce_xml: bytes) -> str:
-    """Return concatenated non-structural children inside SCE <content>."""
-    text = sce_xml.decode("utf-8", errors="replace")
-    c0 = text.find("<content>")
-    c1 = text.find("</content>")
-    if c0 < 0 or c1 < 0:
-        return ""
-    inner = text[c0 + len("<content>") : c1]
-    for name in _SCE_STRUCTURAL:
-        inner = re.sub(rf"<{name}\b[^>]*>.*?</{name}>", "", inner, flags=re.DOTALL)
-        inner = re.sub(rf"<{name}\b[^>]*/>", "", inner)
-    return inner.strip()
+def parse_sce_envelope(sce_xml: bytes) -> ParsedEnvelope:
+    if b"<!DOCTYPE" in sce_xml or b"<!ENTITY" in sce_xml:
+        raise ValueError("SCE envelope must not carry a DTD")
+    try:
+        root = ET.fromstring(sce_xml)
+    except ET.ParseError as error:
+        raise ValueError(f"malformed SCE envelope: {error}") from error
+    if root.tag != f"{{{NS_SCE}}}envelope":
+        raise ValueError("SCE root is not <envelope>")
+
+    content: ET.Element | None = None
+    affixes: dict[str, ET.Element] = {}
+    for child in root:
+        _ns, local = _split(child.tag)
+        if local == "content":
+            if content is not None:
+                raise ValueError("SCE envelope has more than one <content>")
+            content = child
+        elif local in ("from", "to", "time"):
+            affixes.setdefault(local, child)
+    if content is None:
+        raise ValueError("SCE envelope has no <content>")
+
+    body: str | None = None
+    metadata: list[str] = []
+    for el in content:
+        el_ns, el_local = _split(el.tag)
+        if el_local == "body" and _client_ns(el_ns) == NS_CLIENT:
+            if body is None:
+                body = el.text or ""
+            continue
+        if el_ns in _SERVER_PROCESSED:
+            continue
+        metadata.append(_serialize(el))
+
+    raw_stamp = affixes["time"].get("stamp") if "time" in affixes else None
+    return ParsedEnvelope(
+        body=body or None,
+        metadata_xml="".join(metadata),
+        from_jid=affixes["from"].get("jid") if "from" in affixes else None,
+        to_jid=affixes["to"].get("jid") if "to" in affixes else None,
+        stamp=parse_xep0082(raw_stamp) if raw_stamp else None,
+    )
 
 
-def sce_is_empty_envelope(sce_xml: bytes) -> bool:
+def sce_is_empty_envelope(envelope: ParsedEnvelope) -> bool:
     """True when SCE has no body and no conversation metadata (heal/heartbeat)."""
-    return parse_sce_body(sce_xml) is None and not parse_sce_metadata_xml(sce_xml)
+    return envelope.body is None and not envelope.metadata_xml
 
 
 def check_sce_affixes(
-    sce_xml: bytes,
+    envelope: ParsedEnvelope,
     *,
-    expected_from: str | None = None,
-    expected_to: str | None = None,
+    expected_from: str,
+    expected_to: str,
 ) -> bool:
-    """Verify required SCE affixes (proto-XEP §4.6.0 / monocles)."""
-    text = sce_xml.decode("utf-8", errors="replace")
-    if not re.search(r"<from\b", text) or not re.search(r"<to\b", text):
+    """Verify the §4.6.1 <from>/<to> binding against bare JIDs."""
+    if envelope.from_jid is None or envelope.to_jid is None:
         return False
-    if not re.search(r"<time\b[^>]*stamp=", text):
-        return False
-    if expected_from is not None:
-        m = re.search(r'<from\b[^>]*jid="([^"]*)"', text)
-        if m is None or m.group(1).lower() != expected_from.lower():
-            return False
-    if expected_to is not None:
-        m = re.search(r'<to\b[^>]*jid="([^"]*)"', text)
-        if m is None or m.group(1).lower() != expected_to.lower():
-            return False
-    return True
-
-
-def check_sce_time(sce_xml: bytes, stanza_time: float | None = None) -> bool:
-    m = re.search(
-        r'<time[^>]*stamp="([^"]+)"', sce_xml.decode("utf-8", errors="replace")
+    return (
+        _bare(envelope.from_jid) == _bare(expected_from)
+        and _bare(envelope.to_jid) == _bare(expected_to)
     )
-    if not m:
+
+
+def check_sce_time(envelope: ParsedEnvelope, stanza_time: float | None = None) -> bool:
+    """§4.6.2: stamp within the window of the stanza's time, never far future."""
+    if envelope.stamp is None:
         return False
-    try:
-        stamp = datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%SZ").timestamp()
-    except ValueError:
+    now = time.time()
+    reference = stanza_time if stanza_time is not None else now
+    if abs(reference - envelope.stamp) > TIME_SKEW_SECONDS:
         return False
-    now = stanza_time if stanza_time is not None else time.time()
-    return abs(now - stamp) <= TIME_SKEW_SECONDS
+    return envelope.stamp - now <= TIME_SKEW_SECONDS
 
 
 def new_message_key() -> bytes:

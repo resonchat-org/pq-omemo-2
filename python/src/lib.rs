@@ -28,7 +28,8 @@ use auth::{
     compute_bundle_transcript, compute_kem_binding, compute_kex_auth_transcript,
     verify_bundle_transcript, verify_kex_auth,
 };
-use engine::ProtocolEngine;
+use engine::{ratchet_position, ProtocolEngine};
+use util::{DuplicatedMessageError, SessionBrokenError};
 use fingerprint::{
     classical_fingerprint, extract_prekey_identity, hybrid_fingerprint, session_remote_identity,
 };
@@ -67,7 +68,10 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(key_commitment, m)?)?;
     m.add_function(wrap_pyfunction!(encrypt_sce_payload, m)?)?;
     m.add_function(wrap_pyfunction!(decrypt_sce_payload, m)?)?;
+    m.add_function(wrap_pyfunction!(ratchet_position, m)?)?;
     m.add_class::<ProtocolEngine>()?;
+    m.add("DuplicatedMessageError", m.py().get_type::<DuplicatedMessageError>())?;
+    m.add("SessionBrokenError", m.py().get_type::<SessionBrokenError>())?;
     m.add("PQ_IDENTITY_PUBLIC_KEY_LEN", PQ_IDENTITY_PUBLIC_KEY_LEN)?;
     m.add("PQ_IDENTITY_SECRET_KEY_LEN", PQ_IDENTITY_SECRET_KEY_LEN)?;
     m.add("PQ_IDENTITY_SIGNATURE_LEN", PQ_IDENTITY_SIGNATURE_LEN)?;

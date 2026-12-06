@@ -10,12 +10,20 @@ class DecryptionFailed(OMEMOPQError):
     pass
 
 
+class BrokenSession(DecryptionFailed):
+    """The ratchet itself failed (stale/lost session); a heal can repair it."""
+
+
 class DuplicateMessage(OMEMOPQError):
     pass
 
 
 class KeyExchangeMessage(OMEMOPQError):
-    pass
+    """Empty message (heal / heartbeat / session setup); nothing to display."""
+
+    def __init__(self, *, reply_with_empty: bool = False) -> None:
+        super().__init__()
+        self.reply_with_empty = reply_with_empty
 
 
 class MessageNotForDevice(OMEMOPQError):
@@ -30,13 +38,13 @@ class NoDevicesFound(OMEMOPQError):
     pass
 
 
-class UntrustedIdentity(OMEMOPQError):
-    pass
-
-
 class InvalidBundle(OMEMOPQError):
     pass
 
 
 class PqAuthFailed(OMEMOPQError):
     pass
+
+
+class PqIdentityChanged(PqAuthFailed):
+    """A valid pq-auth whose pq-ik differs from the pinned one (§4.5)."""
