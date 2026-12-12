@@ -10,17 +10,22 @@ library;
 
 export 'src/bootstrap.dart';
 export 'src/bundle.dart';
-export 'src/constants.dart';
+export 'src/constants.dart'
+    hide
+        omemo2HeartbeatCounterThreshold,
+        omemo2IkSignatureLength,
+        omemo2MaxKeyCandidates,
+        omemo2MaxKeysPerBlock,
+        omemo2PqIdentityKeyLength,
+        omemo2PqSignatureLength;
 export 'src/device.dart';
 export 'src/errors.dart';
 export 'src/fingerprint.dart';
 export 'src/jid.dart';
 export 'src/manager.dart';
 export 'src/message.dart';
-export 'src/rust/api/error.dart'
-    show OmemoPqError, OmemoPqErrorKind;
-export 'src/sce.dart';
+export 'src/sce.dart' show Omemo2SceContent;
 export 'src/store.dart';
-export 'src/trust.dart';
-export 'src/xml_writer.dart'
-    show omemo2Element, omemo2SerializeElement;
+export 'src/trust.dart'
+    show Omemo2FingerprintStatus, Omemo2Trust, Omemo2TrustStore;
+export 'src/xml_writer.dart' show omemo2Element, omemo2SerializeElement;

@@ -103,24 +103,24 @@ void main() {
       'the PQ identity key': (b) => _copy(
         b,
         pqIdentity: Omemo2PqIdentity(
-          identityKey: _flip(b.pqIdentity!.identityKey, 9),
-          signature: b.pqIdentity!.signature,
+          pqIdentityKey: _flip(b.pqIdentity!.pqIdentityKey, 9),
+          pqSignature: b.pqIdentity!.pqSignature,
           ikSignature: b.pqIdentity!.ikSignature,
         ),
       ),
       'pq-sig': (b) => _copy(
         b,
         pqIdentity: Omemo2PqIdentity(
-          identityKey: b.pqIdentity!.identityKey,
-          signature: _flip(b.pqIdentity!.signature),
+          pqIdentityKey: b.pqIdentity!.pqIdentityKey,
+          pqSignature: _flip(b.pqIdentity!.pqSignature),
           ikSignature: b.pqIdentity!.ikSignature,
         ),
       ),
       'ik-sig': (b) => _copy(
         b,
         pqIdentity: Omemo2PqIdentity(
-          identityKey: b.pqIdentity!.identityKey,
-          signature: b.pqIdentity!.signature,
+          pqIdentityKey: b.pqIdentity!.pqIdentityKey,
+          pqSignature: b.pqIdentity!.pqSignature,
           ikSignature: _flip(b.pqIdentity!.ikSignature),
         ),
       ),
@@ -179,6 +179,21 @@ void main() {
       );
       expect(_parse(edit(kemSpk, kyber)), isNull);
     });
+
+    test('a signed pre-key ID outside the wire range', () {
+      expect(
+        _parse(
+          xml.replaceFirst(RegExp(r'<spk id="[0-9]+"'), '<spk id="4294967296"'),
+        ),
+        isNull,
+      );
+      expect(
+        _parse(
+          xml.replaceFirst(RegExp(r'<kem-spk id="[0-9]+"'), '<kem-spk id="-1"'),
+        ),
+        isNull,
+      );
+    });
   });
 
   test('unusable one-time keys are skipped, the bundle kept', () {
@@ -193,8 +208,8 @@ void main() {
   });
 
   test('a PQ identity of the wrong size is dropped, never half-parsed', () {
-    final pqIk = base64.encode(bundle.pqIdentity!.identityKey);
-    final short = base64.encode(bundle.pqIdentity!.identityKey.sublist(1));
+    final pqIk = base64.encode(bundle.pqIdentity!.pqIdentityKey);
+    final short = base64.encode(bundle.pqIdentity!.pqIdentityKey.sublist(1));
     final back = _parse(xml.replaceFirst(pqIk, short))!;
     expect(back.pqIdentity, isNull);
     expect(
@@ -219,7 +234,8 @@ void main() {
     test('drops invalid ids and caps the count', () {
       final el = XmlDocument.parse(
         '<devices><device id="0"/><device id="-1"/><device id="x"/>'
-        '<device/><other id="5"/><device id="7"/></devices>',
+        '<device/><other id="5"/><device id="4294967297"/>'
+        '<device id="0x2"/><device id="7"/></devices>',
       ).rootElement;
       expect(omemo2DeviceListFromXml(el), {7});
       expect(omemo2DeviceListFromXml(null), isEmpty);

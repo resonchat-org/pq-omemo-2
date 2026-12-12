@@ -9,10 +9,10 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 use libsignal_protocol::{
-    Direction, IdentityChange, IdentityKey, IdentityKeyPair, IdentityKeyStore, KyberPreKeyId,
-    KyberPreKeyRecord, KyberPreKeyStore, PreKeyId, PreKeyRecord, PreKeyStore, ProtocolAddress,
-    PublicKey, SessionRecord, SessionStore, SignalProtocolError, SignedPreKeyId,
-    SignedPreKeyRecord, SignedPreKeyStore,
+    Direction, GenericSignedPreKey, IdentityChange, IdentityKey, IdentityKeyPair, IdentityKeyStore,
+    KyberPreKeyId, KyberPreKeyRecord, KyberPreKeyStore, PreKeyId, PreKeyRecord, PreKeyStore,
+    ProtocolAddress, PublicKey, SessionRecord, SessionStore, SignalProtocolError, SignedPreKeyId,
+    SignedPreKeyRecord, SignedPreKeyStore, kem,
 };
 
 type Result<T> = std::result::Result<T, SignalProtocolError>;
@@ -20,12 +20,11 @@ type Result<T> = std::result::Result<T, SignalProtocolError>;
 /// monocles `SQLiteAxolotlStore` identity semantics, reduced to what
 /// libsignal asks during a call: every remote identity is accepted except
 /// our own key (`isTrustedIdentity`); `getIdentity` answers from the
-/// session record; `saveIdentity` is recorded and applied by the caller.
+/// session record and any update made in this call.
 pub(crate) struct CallIdentityStore {
     pub identity: IdentityKeyPair,
     pub registration_id: u32,
     pub session_identity: Option<IdentityKey>,
-    pub saved: Option<IdentityKey>,
 }
 
 #[async_trait(?Send)]
@@ -45,8 +44,8 @@ impl IdentityKeyStore for CallIdentityStore {
     ) -> Result<IdentityChange> {
         let replaced = self
             .session_identity
+            .replace(*identity)
             .is_some_and(|existing| existing != *identity);
-        self.saved = Some(*identity);
         Ok(if replaced {
             IdentityChange::ReplacedExisting
         } else {
@@ -70,7 +69,6 @@ impl IdentityKeyStore for CallIdentityStore {
 
 pub(crate) struct CallSessionStore {
     pub record: Option<SessionRecord>,
-    pub stored: bool,
 }
 
 #[async_trait(?Send)]
@@ -85,7 +83,6 @@ impl SessionStore for CallSessionStore {
         record: &SessionRecord,
     ) -> Result<()> {
         self.record = Some(record.clone());
-        self.stored = true;
         Ok(())
     }
 }
@@ -93,7 +90,7 @@ impl SessionStore for CallSessionStore {
 #[derive(Default)]
 pub(crate) struct CallPreKeyStore {
     pub records: HashMap<u32, PreKeyRecord>,
-    pub removed: Vec<u32>,
+    pub consumed_pre_key_id: Option<u32>,
 }
 
 #[async_trait(?Send)]
@@ -111,7 +108,10 @@ impl PreKeyStore for CallPreKeyStore {
     }
 
     async fn remove_pre_key(&mut self, prekey_id: PreKeyId) -> Result<()> {
-        self.removed.push(prekey_id.into());
+        let id = prekey_id.into();
+        if self.records.remove(&id).is_some() {
+            self.consumed_pre_key_id = Some(id);
+        }
         Ok(())
     }
 }
@@ -140,27 +140,30 @@ impl SignedPreKeyStore for CallSignedPreKeyStore {
     }
 }
 
-pub(crate) struct KyberUse {
-    pub kyber_pre_key_id: u32,
-    pub signed_pre_key_id: u32,
-    pub base_key: Vec<u8>,
-}
+type KemPreKeyUseRecord = (u32, u32, Vec<u8>);
 
 #[derive(Default)]
-pub(crate) struct CallKyberPreKeyStore {
+pub(crate) struct CallKemPreKeyStore {
     pub records: HashMap<u32, KyberPreKeyRecord>,
-    /// Last-resort uses already seen, as (kyber id, signed pre-key id, base key).
-    pub seen_last_resort: Vec<(u32, u32, Vec<u8>)>,
-    pub used: Option<KyberUse>,
+    /// Last-resort uses already seen, as (KEM id, signed pre-key id, base key).
+    pub last_resort_uses: Vec<KemPreKeyUseRecord>,
+    pub used: Option<KemPreKeyUseRecord>,
 }
 
 #[async_trait(?Send)]
-impl KyberPreKeyStore for CallKyberPreKeyStore {
+impl KyberPreKeyStore for CallKemPreKeyStore {
     async fn get_kyber_pre_key(&self, id: KyberPreKeyId) -> Result<KyberPreKeyRecord> {
-        self.records
+        let record = self
+            .records
             .get(&u32::from(id))
-            .cloned()
-            .ok_or(SignalProtocolError::InvalidKyberPreKeyId)
+            .ok_or(SignalProtocolError::InvalidKyberPreKeyId)?;
+        let public_key = record.public_key()?;
+        if public_key.key_type() != kem::KeyType::MLKEM1024 {
+            return Err(SignalProtocolError::BadKEMKeyType(
+                public_key.serialize()[0],
+            ));
+        }
+        Ok(record.clone())
     }
 
     async fn save_kyber_pre_key(
@@ -178,32 +181,23 @@ impl KyberPreKeyStore for CallKyberPreKeyStore {
         ec_prekey_id: SignedPreKeyId,
         base_key: &PublicKey,
     ) -> Result<()> {
-        let kid = u32::from(kyber_prekey_id);
-        let sid = u32::from(ec_prekey_id);
-        let base = base_key.serialize().into_vec();
-        if self
-            .seen_last_resort
-            .iter()
-            .any(|(k, s, b)| *k == kid && *s == sid && *b == base)
-        {
+        let usage = (
+            kyber_prekey_id.into(),
+            ec_prekey_id.into(),
+            base_key.serialize().into_vec(),
+        );
+        if self.last_resort_uses.contains(&usage) {
             return Err(SignalProtocolError::ApplicationCallbackError(
                 "mark_kyber_pre_key_used",
                 Box::new(ReusedBaseKey),
             ));
         }
-        self.used = Some(KyberUse {
-            kyber_pre_key_id: kid,
-            signed_pre_key_id: sid,
-            base_key: base,
-        });
+        self.used = Some(usage);
         Ok(())
     }
 }
 
-pub(crate) fn block_on<F: std::future::Future>(f: F) -> F::Output {
-    futures::executor::block_on(f)
-}
-/// Raised from the Kyber store when a last-resort KEM pre-key is presented
+/// Raised from the KEM store when a last-resort pre-key is presented
 /// again with the same (signed pre-key, base key) pair — monocles
 /// `ReusedBaseKeyException`.
 #[derive(Debug)]
@@ -216,3 +210,46 @@ impl std::fmt::Display for ReusedBaseKey {
 }
 
 impl std::error::Error for ReusedBaseKey {}
+
+#[cfg(test)]
+mod tests {
+    use futures::executor::block_on;
+    use libsignal_protocol::{KeyPair, Timestamp};
+
+    use super::*;
+
+    #[test]
+    fn consumed_ec_key_cannot_be_loaded_again_in_the_same_call() {
+        block_on(async {
+            let mut store = CallPreKeyStore::default();
+            let id = PreKeyId::from(1);
+            let record = PreKeyRecord::new(id, &KeyPair::generate(&mut rand::rng()));
+            store.save_pre_key(id, &record).await.unwrap();
+            store.remove_pre_key(id).await.unwrap();
+            assert!(matches!(
+                store.get_pre_key(id).await,
+                Err(SignalProtocolError::InvalidPreKeyId)
+            ));
+            assert_eq!(store.consumed_pre_key_id, Some(1));
+        });
+    }
+
+    #[test]
+    fn only_ml_kem_1024_can_be_loaded_for_pq_omemo2() {
+        block_on(async {
+            let mut store = CallKemPreKeyStore::default();
+            for (id, key_type) in [(1, kem::KeyType::Kyber1024), (2, kem::KeyType::MLKEM1024)] {
+                let id = KyberPreKeyId::from(id);
+                let pair = kem::KeyPair::generate(key_type, &mut rand::rng());
+                let record =
+                    KyberPreKeyRecord::new(id, Timestamp::from_epoch_millis(1), &pair, &[]);
+                store.save_kyber_pre_key(id, &record).await.unwrap();
+            }
+            assert!(matches!(
+                store.get_kyber_pre_key(1.into()).await,
+                Err(SignalProtocolError::BadKEMKeyType(_))
+            ));
+            assert!(store.get_kyber_pre_key(2.into()).await.is_ok());
+        });
+    }
+}

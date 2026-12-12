@@ -150,8 +150,8 @@ class OMEMOPQSessionManager(Observable):
 
     def _generate_last_resort_kem_key(self) -> bytes:
         ik_priv = self._storage.get_identity_private()
-        kem_id, kem_pub, kem_sig, kem_rec = _native.generate_kem_pre_key(
-            self._storage.allocate_kem_pre_key_ids(1), ik_priv
+        ((kem_id, kem_pub, kem_sig, kem_rec),) = _native.generate_kem_pre_keys(
+            self._storage.allocate_kem_pre_key_ids(1), 1, ik_priv
         )
         self._storage.store_kem_pre_key(
             kem_id, kem_pub, kem_sig, kem_rec, last_resort=True
@@ -159,16 +159,18 @@ class OMEMOPQSessionManager(Observable):
         return kem_rec
 
     def _generate_pre_keys(self, count: int) -> None:
+        if count <= 0:
+            return
         start = self._storage.allocate_pre_key_ids(count)
-        for i in range(count):
-            pk_id, pub, rec = _native.generate_pre_key(start + i)
+        for pk_id, pub, rec in _native.generate_pre_keys(start, count):
             self._storage.store_pre_key(pk_id, pub, rec)
 
     def _generate_kem_pre_keys(self, count: int) -> None:
+        if count <= 0:
+            return
         ik_priv = self._storage.get_identity_private()
         start = self._storage.allocate_kem_pre_key_ids(count)
-        for i in range(count):
-            kid, pub, sig, rec = _native.generate_kem_pre_key(start + i, ik_priv)
+        for kid, pub, sig, rec in _native.generate_kem_pre_keys(start, count, ik_priv):
             self._storage.store_kem_pre_key(kid, pub, sig, rec, last_resort=False)
 
     def get_our_device(self) -> int:
@@ -234,10 +236,15 @@ class OMEMOPQSessionManager(Observable):
 
     def build_session(self, address: str, bundle: OMEMOPQBundle) -> None:
         with self._lock:
-            kem_binding = self._verify_bundle(bundle)
-            identity = self._check_identity(
-                address, bundle.device_id, bundle.ik, bundle.pq_ik
-            )
+            kem_binding = self._bundle_kem_binding(bundle)
+            try:
+                identity = self._check_identity(
+                    address, bundle.device_id, bundle.ik, bundle.pq_ik
+                )
+            except (InvalidBundle, PqIdentityChanged):
+                # Report an identity conflict only after authenticating the bundle.
+                self._verify_bundle_transcript(bundle, kem_binding)
+                raise
 
             otpk = bundle.pick_prekey()
             kem = bundle.pick_kem_prekey()
@@ -245,23 +252,26 @@ class OMEMOPQSessionManager(Observable):
             if not kem_signature:
                 raise InvalidBundle("missing KEM prekey signature")
             self._load_session_if_needed(address, bundle.device_id)
-            self._engine.process_bundle(
-                address,
-                bundle.device_id,
-                bundle.ik,
-                bundle.spk["id"],
-                bundle.spk["key"],
-                bundle.spk_signature,
-                otpk["id"] if otpk else None,
-                otpk["key"] if otpk else None,
-                kem["id"],
-                kem["key"],
-                kem_signature,
-                bundle.pq_ik,
-                bundle.pq_sig,
-                bundle.ik_sig,
-                kem_binding,
-            )
+            try:
+                self._engine.process_bundle(
+                    address,
+                    bundle.device_id,
+                    bundle.ik,
+                    bundle.spk["id"],
+                    bundle.spk["key"],
+                    bundle.spk_signature,
+                    otpk["id"] if otpk else None,
+                    otpk["key"] if otpk else None,
+                    kem["id"],
+                    kem["key"],
+                    kem_signature,
+                    bundle.pq_ik,
+                    bundle.pq_sig,
+                    bundle.ik_sig,
+                    kem_binding,
+                )
+            except (RuntimeError, ValueError, OverflowError) as error:
+                raise InvalidBundle(str(error)) from error
             self._commit_identity(identity)
             self._persist_session(address, bundle.device_id)
             self._add_device(address, bundle.device_id)
@@ -275,7 +285,7 @@ class OMEMOPQSessionManager(Observable):
         the hybrid fingerprint, which commits to the post-quantum key.
         """
         with self._lock:
-            self._verify_bundle(bundle)
+            self._verify_bundle_transcript(bundle, self._bundle_kem_binding(bundle))
             if _native.hybrid_fingerprint(bundle.ik, bundle.pq_ik) != hybrid.lower():
                 return False
             self._storage.replace_pq_identity_pin(address, bundle.ik, bundle.pq_ik)
@@ -323,22 +333,23 @@ class OMEMOPQSessionManager(Observable):
             )
 
     @staticmethod
-    def _verify_bundle(bundle: OMEMOPQBundle) -> bytes:
-        """Check key types and both v4 signatures; returns the KEM binding."""
+    def _bundle_kem_binding(bundle: OMEMOPQBundle) -> bytes:
+        """Check required hybrid fields and compute the v4 KEM binding."""
         if not bundle.kem_spk["key"] or bundle.kem_spk["key"][0] != ML_KEM_1024_TAG:
             raise InvalidBundle("missing or non-ML-KEM-1024 kem-spk")
         if not bundle.pq_ik or not bundle.pq_sig or not bundle.ik_sig:
             raise InvalidBundle("missing hybrid identity signatures")
         for k in bundle.kem_otpks:
-            if k["key"][0] != ML_KEM_1024_TAG:
+            if not k["key"] or k["key"][0] != ML_KEM_1024_TAG:
                 raise InvalidBundle("non-ML-KEM-1024 one-time KEM key")
 
         one_time = [(p["id"], p["key"]) for p in bundle.kem_otpks]
-        kem_binding = bytes(
-            _native.compute_kem_binding(
-                bundle.kem_spk["id"], bundle.kem_spk["key"], one_time
-            )
+        return _native.compute_kem_binding(
+            bundle.kem_spk["id"], bundle.kem_spk["key"], one_time
         )
+
+    @staticmethod
+    def _verify_bundle_transcript(bundle: OMEMOPQBundle, kem_binding: bytes) -> None:
         if not _native.verify_bundle_transcript(
             bundle.ik,
             bundle.pq_ik,
@@ -349,7 +360,6 @@ class OMEMOPQSessionManager(Observable):
             kem_binding,
         ):
             raise InvalidBundle("bundle transcript verification failed")
-        return kem_binding
 
     def _persist_session(self, address: str, device_id: int) -> None:
         exported = self._engine.export_session(address, device_id)

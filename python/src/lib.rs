@@ -27,8 +27,8 @@ use fingerprint::{
     classical_fingerprint, extract_prekey_identity, hybrid_fingerprint, session_remote_identity,
 };
 use keys::{
-    classical_sign, generate_identity_key_pair, generate_kem_pre_key,
-    generate_pq_identity_key_pair, generate_pre_key, generate_signed_pre_key, pq_identity_sign,
+    classical_sign, generate_identity_key_pair, generate_kem_pre_keys,
+    generate_pq_identity_key_pair, generate_pre_keys, generate_signed_pre_key, pq_identity_sign,
 };
 use payload::{decrypt_sce_payload, encrypt_sce_payload};
 use pyo3::prelude::*;
@@ -40,9 +40,9 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(generate_pq_identity_key_pair, m)?)?;
     m.add_function(wrap_pyfunction!(pq_identity_sign, m)?)?;
     m.add_function(wrap_pyfunction!(classical_sign, m)?)?;
-    m.add_function(wrap_pyfunction!(generate_pre_key, m)?)?;
+    m.add_function(wrap_pyfunction!(generate_pre_keys, m)?)?;
     m.add_function(wrap_pyfunction!(generate_signed_pre_key, m)?)?;
-    m.add_function(wrap_pyfunction!(generate_kem_pre_key, m)?)?;
+    m.add_function(wrap_pyfunction!(generate_kem_pre_keys, m)?)?;
     m.add_function(wrap_pyfunction!(compute_kem_binding, m)?)?;
     m.add_function(wrap_pyfunction!(compute_bundle_transcript, m)?)?;
     m.add_function(wrap_pyfunction!(verify_bundle_transcript, m)?)?;

@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 import 'package:xml/xml.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
+import 'package:omemo_pq/src/constants.dart' show omemo2MaxKeysPerBlock;
 
 Omemo2EncryptedMessage? _parse(String xml) =>
     Omemo2EncryptedMessage.fromXml(XmlDocument.parse(xml).rootElement);
@@ -49,7 +50,7 @@ void main() {
     expect([for (final k in bob) (k.rid, k.kex)], [(1, true), (2, false)]);
     expect(back.pqAuth!.pqIdentityKey, m.pqAuth!.pqIdentityKey);
     expect(back.pqAuth!.pqSignature, m.pqAuth!.pqSignature);
-    expect(back.receivedKexEntries.single.jid, 'bob@example.com');
+    expect(back.kexEntries().single.jid, 'bob@example.com');
     expect(m.kexEntries().single.rid, 1);
   });
 
@@ -78,27 +79,21 @@ void main() {
     header.write('</keys></header><payload>AAAA</payload></encrypted>');
     final m = _parse(header.toString())!;
     expect(m.keysByJid['bob@example.com'], hasLength(omemo2MaxKeysPerBlock));
-    expect(m.receivedKexEntries, hasLength(300));
-    expect(m.receivedKexEntries.first.jid, 'Bob@Example.com');
+    expect(m.kexEntries(), hasLength(300));
+    expect(m.kexEntries().first.jid, 'Bob@Example.com');
     expect(m.commit, isNull);
   });
 
-  test(
-    'only kex="true" enters the transcript; other spellings still parse',
-    () {
-      // monocles: Boolean.parseBoolean for processing, "true".equals for the
-      // transcript. A rewritten flag therefore drops out of the signed
-      // transcript and pq-auth verification fails closed.
-      final m = _parse(
-        '<encrypted xmlns="$omemo2Xmlns"><header sid="1">'
-        '<keys jid="bob@example.com">'
-        '<key rid="1" kex="TRUE">AAAA</key><key rid="2" kex="true">AAAA</key>'
-        '</keys></header></encrypted>',
-      )!;
-      expect(m.keysByJid['bob@example.com']!.map((k) => k.kex), [true, true]);
-      expect(m.receivedKexEntries.map((e) => e.rid), [2]);
-    },
-  );
+  test('the transcript and key parser agree on kex="true"', () {
+    final m = _parse(
+      '<encrypted xmlns="$omemo2Xmlns"><header sid="1">'
+      '<keys jid="bob@example.com">'
+      '<key rid="1" kex="TRUE">AAAA</key><key rid="2" kex="true">AAAA</key>'
+      '</keys></header></encrypted>',
+    )!;
+    expect(m.keysByJid['bob@example.com']!.map((k) => k.kex), [false, true]);
+    expect(m.kexEntries().map((e) => e.rid), [2]);
+  });
 
   test('refuses a missing or non-positive sid and bad base64', () {
     for (final xml in [
@@ -120,12 +115,37 @@ void main() {
       '<keys><key rid="1">AAAA</key></keys>'
       '<keys jid=""><key rid="1">AAAA</key></keys>'
       '<keys jid="bob@example.com"><key rid="x">AAAA</key>'
+      '<key rid="4294967299" kex="true">AAAA</key>'
       '<key rid="2">!!</key><key rid="3">AAAA</key></keys>'
       '</header></encrypted>',
     )!;
     expect(m.keysByJid.keys, ['bob@example.com']);
     expect(m.keysByJid['bob@example.com']!.single.rid, 3);
+    expect(m.kexEntries(), isEmpty);
     expect(m.hasPayload, isFalse);
+  });
+
+  test('accepts a decimal u32 sender ID within the OMEMO namespace', () {
+    expect(
+      _parse(
+        '<encrypted xmlns="$omemo2Xmlns"><header sid="4294967295"/></encrypted>',
+      )?.sid,
+      0xffffffff,
+    );
+    for (final invalid in ['4294967296', '0x1']) {
+      expect(
+        _parse(
+          '<encrypted xmlns="$omemo2Xmlns"><header sid="$invalid"/></encrypted>',
+        ),
+        isNull,
+      );
+    }
+    expect(
+      _parse(
+        '<encrypted xmlns="urn:xmpp:omemo:2"><header sid="1"/></encrypted>',
+      ),
+      isNull,
+    );
   });
 
   test('a malformed pq-auth is absent, not partially parsed', () {

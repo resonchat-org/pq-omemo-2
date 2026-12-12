@@ -6,7 +6,6 @@
 
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:xml/xml.dart';
 
@@ -243,6 +242,3 @@ bool _isServerProcessedElement(XmlElement el) {
   if (ns == 'http://jabber.org/protocol/address') return true;
   return ns == 'urn:xmpp:eme:0' && name == 'encryption';
 }
-
-/// UTF-8 bytes of an envelope built by [omemo2BuildSceEnvelope].
-Uint8List omemo2SceBytes(String envelope) => utf8.encode(envelope);

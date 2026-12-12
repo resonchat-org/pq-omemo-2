@@ -143,7 +143,6 @@ class KemPreKeyUse {
 class LocalIdentity {
   /// libsignal `IdentityKeyPair` serialization of the OMEMO2 identity.
   final Uint8List identityKeyPair;
-  final int registrationId;
 
   /// Own bare JID.
   final String jid;
@@ -151,17 +150,13 @@ class LocalIdentity {
 
   const LocalIdentity({
     required this.identityKeyPair,
-    required this.registrationId,
     required this.jid,
     required this.deviceId,
   });
 
   @override
   int get hashCode =>
-      identityKeyPair.hashCode ^
-      registrationId.hashCode ^
-      jid.hashCode ^
-      deviceId.hashCode;
+      identityKeyPair.hashCode ^ jid.hashCode ^ deviceId.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -169,7 +164,6 @@ class LocalIdentity {
       other is LocalIdentity &&
           runtimeType == other.runtimeType &&
           identityKeyPair == other.identityKeyPair &&
-          registrationId == other.registrationId &&
           jid == other.jid &&
           deviceId == other.deviceId;
 }
@@ -179,8 +173,6 @@ class LocalIdentity {
 /// the PQ identity fields. The PQ identity is mandatory: monocles refuses a
 /// bundle without `pq-ik`, `pq-sig` or `ik-sig`.
 class PreKeyBundleData {
-  final int registrationId;
-  final int deviceId;
   final int? preKeyId;
   final Uint8List? preKeyPublic;
   final int signedPreKeyId;
@@ -198,8 +190,6 @@ class PreKeyBundleData {
   final Uint8List kemBinding;
 
   const PreKeyBundleData({
-    required this.registrationId,
-    required this.deviceId,
     this.preKeyId,
     this.preKeyPublic,
     required this.signedPreKeyId,
@@ -217,8 +207,6 @@ class PreKeyBundleData {
 
   @override
   int get hashCode =>
-      registrationId.hashCode ^
-      deviceId.hashCode ^
       preKeyId.hashCode ^
       preKeyPublic.hashCode ^
       signedPreKeyId.hashCode ^
@@ -238,8 +226,6 @@ class PreKeyBundleData {
       identical(this, other) ||
       other is PreKeyBundleData &&
           runtimeType == other.runtimeType &&
-          registrationId == other.registrationId &&
-          deviceId == other.deviceId &&
           preKeyId == other.preKeyId &&
           preKeyPublic == other.preKeyPublic &&
           signedPreKeyId == other.signedPreKeyId &&
@@ -264,7 +250,7 @@ class PreKeyDecryptInput {
 
   /// Last-resort uses already consumed; a repeat is refused as
   /// `ReusedBaseKey`.
-  final List<KemPreKeyUse> seenLastResort;
+  final List<KemPreKeyUse> lastResortUses;
 
   const PreKeyDecryptInput({
     this.session,
@@ -272,7 +258,7 @@ class PreKeyDecryptInput {
     this.signedPreKey,
     this.preKey,
     this.kemPreKey,
-    required this.seenLastResort,
+    required this.lastResortUses,
   });
 
   @override
@@ -282,7 +268,7 @@ class PreKeyDecryptInput {
       signedPreKey.hashCode ^
       preKey.hashCode ^
       kemPreKey.hashCode ^
-      seenLastResort.hashCode;
+      lastResortUses.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -294,7 +280,7 @@ class PreKeyDecryptInput {
           signedPreKey == other.signedPreKey &&
           preKey == other.preKey &&
           kemPreKey == other.kemPreKey &&
-          seenLastResort == other.seenLastResort;
+          lastResortUses == other.lastResortUses;
 }
 
 class PreKeyDecryptResult {
@@ -302,27 +288,18 @@ class PreKeyDecryptResult {
   final Uint8List session;
   final Uint8List remoteIdentityKey;
 
-  /// True when the remote identity differs from the one the previous
-  /// session record carried.
-  final bool identityReplaced;
-
   /// EC one-time pre-key consumed by a newly established session.
   final int? consumedPreKeyId;
 
   /// KEM pre-key consumed by a newly established session.
-  final KemPreKeyUse? kemUsed;
-  final int counter;
-  final Uint8List ratchetKey;
+  final KemPreKeyUse? kemPreKeyUse;
 
   const PreKeyDecryptResult({
     required this.plaintext,
     required this.session,
     required this.remoteIdentityKey,
-    required this.identityReplaced,
     this.consumedPreKeyId,
-    this.kemUsed,
-    required this.counter,
-    required this.ratchetKey,
+    this.kemPreKeyUse,
   });
 
   @override
@@ -330,11 +307,8 @@ class PreKeyDecryptResult {
       plaintext.hashCode ^
       session.hashCode ^
       remoteIdentityKey.hashCode ^
-      identityReplaced.hashCode ^
       consumedPreKeyId.hashCode ^
-      kemUsed.hashCode ^
-      counter.hashCode ^
-      ratchetKey.hashCode;
+      kemPreKeyUse.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -344,16 +318,11 @@ class PreKeyDecryptResult {
           plaintext == other.plaintext &&
           session == other.session &&
           remoteIdentityKey == other.remoteIdentityKey &&
-          identityReplaced == other.identityReplaced &&
           consumedPreKeyId == other.consumedPreKeyId &&
-          kemUsed == other.kemUsed &&
-          counter == other.counter &&
-          ratchetKey == other.ratchetKey;
+          kemPreKeyUse == other.kemPreKeyUse;
 }
 
 class PreKeyMessageInfo {
-  final int version;
-  final int registrationId;
   final int? preKeyId;
   final int signedPreKeyId;
   final int? kemPreKeyId;
@@ -361,73 +330,45 @@ class PreKeyMessageInfo {
 
   /// Sender identity key, 33 bytes.
   final Uint8List identityKey;
-  final int counter;
-  final Uint8List ratchetKey;
 
   const PreKeyMessageInfo({
-    required this.version,
-    required this.registrationId,
     this.preKeyId,
     required this.signedPreKeyId,
     this.kemPreKeyId,
     required this.baseKey,
     required this.identityKey,
-    required this.counter,
-    required this.ratchetKey,
   });
 
   @override
   int get hashCode =>
-      version.hashCode ^
-      registrationId.hashCode ^
       preKeyId.hashCode ^
       signedPreKeyId.hashCode ^
       kemPreKeyId.hashCode ^
       baseKey.hashCode ^
-      identityKey.hashCode ^
-      counter.hashCode ^
-      ratchetKey.hashCode;
+      identityKey.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is PreKeyMessageInfo &&
           runtimeType == other.runtimeType &&
-          version == other.version &&
-          registrationId == other.registrationId &&
           preKeyId == other.preKeyId &&
           signedPreKeyId == other.signedPreKeyId &&
           kemPreKeyId == other.kemPreKeyId &&
           baseKey == other.baseKey &&
-          identityKey == other.identityKey &&
-          counter == other.counter &&
-          ratchetKey == other.ratchetKey;
+          identityKey == other.identityKey;
 }
 
 class SessionInfo {
   final Uint8List? remoteIdentityKey;
-  final Uint8List? localIdentityKey;
-  final bool hasCurrentState;
 
   /// Session can encrypt now (has a non-stale sender chain).
   final bool usable;
-  final int version;
 
-  const SessionInfo({
-    this.remoteIdentityKey,
-    this.localIdentityKey,
-    required this.hasCurrentState,
-    required this.usable,
-    required this.version,
-  });
+  const SessionInfo({this.remoteIdentityKey, required this.usable});
 
   @override
-  int get hashCode =>
-      remoteIdentityKey.hashCode ^
-      localIdentityKey.hashCode ^
-      hasCurrentState.hashCode ^
-      usable.hashCode ^
-      version.hashCode;
+  int get hashCode => remoteIdentityKey.hashCode ^ usable.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -435,10 +376,7 @@ class SessionInfo {
       other is SessionInfo &&
           runtimeType == other.runtimeType &&
           remoteIdentityKey == other.remoteIdentityKey &&
-          localIdentityKey == other.localIdentityKey &&
-          hasCurrentState == other.hasCurrentState &&
-          usable == other.usable &&
-          version == other.version;
+          usable == other.usable;
 }
 
 class SignalDecryptResult {

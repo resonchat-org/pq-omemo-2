@@ -89,10 +89,10 @@ def test_remote_device_with_our_identity_is_refused() -> None:
 def test_tampered_bundle_is_refused() -> None:
     alice, bob = manager("alice@ex"), manager("bob@ex")
     bundle = bob.get_bundle()
-    spk = dict(bundle.spk)
-    spk["key"] = bytes([spk["key"][0]]) + bytes(len(spk["key"]) - 1)
     with pytest.raises(InvalidBundle):
-        alice.build_session("bob@ex", dataclasses.replace(bundle, spk=spk))
+        alice.build_session(
+            "bob@ex", dataclasses.replace(bundle, kem_otpks=bundle.kem_otpks[1:])
+        )
     kyber = dict(bundle.kem_spk)
     kyber["key"] = b"\x08" + kyber["key"][1:]
     with pytest.raises(InvalidBundle):
@@ -100,6 +100,7 @@ def test_tampered_bundle_is_refused() -> None:
             "bob@ex", dataclasses.replace(bundle, kem_spk=kyber, kem_otpks=[])
         )
     _assert_no_identity(alice, "bob@ex", bundle.ik)
+    assert alice._storage.load_session("bob@ex", bundle.device_id) is None
 
 
 def test_replaced_identity_starts_undecided_under_blind_trust() -> None:
@@ -131,6 +132,10 @@ def test_new_pq_identity_needs_the_hybrid_fingerprint() -> None:
     bundle = rekeyed.get_bundle()
     with pytest.raises(PqIdentityChanged):
         alice.build_session("bob@ex", bundle)
+    with pytest.raises(InvalidBundle):
+        alice.build_session(
+            "bob@ex", dataclasses.replace(bundle, kem_otpks=bundle.kem_otpks[1:])
+        )
 
     old_hybrid = bob.get_our_hybrid_fingerprint()
     assert not alice.verify_hybrid_fingerprint("bob@ex", bundle, old_hybrid)

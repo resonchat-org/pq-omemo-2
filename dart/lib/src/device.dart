@@ -15,6 +15,7 @@ import 'package:omemo_pq/src/constants.dart';
 import 'package:omemo_pq/src/fingerprint.dart';
 import 'package:omemo_pq/src/int64.dart';
 import 'package:omemo_pq/src/rust/api/auth.dart' as auth;
+import 'package:omemo_pq/src/rust/api/error.dart';
 import 'package:omemo_pq/src/rust/api/keys.dart' as keys;
 import 'package:omemo_pq/src/rust/api/session.dart' as session;
 
@@ -83,9 +84,6 @@ class Omemo2DeviceState {
   final String jid;
   final int deviceId;
 
-  /// monocles uses the device id as the registration id.
-  int get registrationId => deviceId;
-
   /// libsignal `IdentityKeyPair` serialization (separate from any legacy
   /// OMEMO identity).
   final Uint8List identityKeyPair;
@@ -131,7 +129,6 @@ class Omemo2DeviceState {
 
   session.LocalIdentity get local => session.LocalIdentity(
     identityKeyPair: identityKeyPair,
-    registrationId: registrationId,
     jid: jid,
     deviceId: deviceId,
   );
@@ -148,8 +145,8 @@ class Omemo2DeviceState {
     return Omemo2DeviceState(
       jid: jid,
       deviceId: deviceId ?? omemo2RandomDeviceId(random),
-      identityKeyPair: ikp.keyPair,
-      pqIdentityKeyPair: pqid.keyPair,
+      identityKeyPair: ikp,
+      pqIdentityKeyPair: pqid,
     );
   }
 
@@ -293,8 +290,12 @@ class Omemo2DeviceState {
     if (currentKemSpk == null) {
       changed = true;
     } else if (flush ||
-        published.kemSignedPreKeySignature.isEmpty ||
-        published.kemSignedPreKeyId != currentKemSpk.id) {
+        published.kemSignedPreKeyId != currentKemSpk.id ||
+        !_bytesEqual(published.kemSignedPreKey, currentKemSpk.info.publicKey) ||
+        !_bytesEqual(
+          published.kemSignedPreKeySignature,
+          currentKemSpk.info.signature,
+        )) {
       changed = true;
     }
     if (!flush) {
@@ -304,10 +305,25 @@ class Omemo2DeviceState {
       if (published.kemPreKeys.length > omemo2NumKemPreKeysToPublish) {
         changed = true;
       }
-      final live = published.kemPreKeys
-          .where((k) => kemPreKeys[k.id]?.lastResort == false)
-          .length;
-      if (live < omemo2MinKemPreKeys) changed = true;
+      final live = <int>{};
+      for (final key in published.kemPreKeys) {
+        final record = kemPreKeys[key.id];
+        if (record == null) continue; // May have already been consumed.
+        final info = _kemPreKey(record.record);
+        if (record.lastResort ||
+            !_bytesEqual(key.publicKey, info.publicKey) ||
+            !_bytesEqual(key.signature, info.signature) ||
+            !live.add(key.id)) {
+          changed = true;
+        }
+      }
+      final publishedPq = published.pqIdentity;
+      if (live.length < omemo2MinKemPreKeys ||
+          publishedPq == null ||
+          !_bytesEqual(publishedPq.pqIdentityKey, pqIdentityKey) ||
+          (!changed && !await published.verifyPqIdentity())) {
+        changed = true;
+      }
     }
     if (!kemPreKeys.values.any((r) => !r.lastResort)) changed = true;
 
@@ -379,8 +395,8 @@ class Omemo2DeviceState {
       kemSignedPreKeySignature: kemSpk.info.signature,
       kemPreKeys: published,
       pqIdentity: Omemo2PqIdentity(
-        identityKey: pqIdentityKey,
-        signature: sigs.pqSignature,
+        pqIdentityKey: pqIdentityKey,
+        pqSignature: sigs.pqSignature,
         ikSignature: sigs.ikSignature,
       ),
     );
@@ -441,6 +457,28 @@ class Omemo2DeviceState {
       for (final e in (raw as Map).entries)
         int.parse(e.key as String): omemo2B64Decode(e.value as String),
     });
+    final kemPreKeys = SplayTreeMap<int, Omemo2KemRecord>();
+    final discardedKemIds = <int>{};
+    for (final entry in (json['kemPreKeys'] as Map).entries) {
+      final id = int.parse(entry.key as String);
+      discardedKemIds.add(id);
+      final fields = entry.value as Map;
+      final record = omemo2B64DecodeOrNull(fields['record'] as String);
+      if (record == null) continue;
+      try {
+        final info = _kemPreKey(record);
+        if (info.id != id || !omemo2IsMlKem1024PublicKey(info.publicKey)) {
+          continue;
+        }
+      } on OmemoPqError {
+        continue;
+      }
+      kemPreKeys[id] = Omemo2KemRecord(
+        record: record,
+        lastResort: fields['lastResort'] as bool,
+      );
+      discardedKemIds.remove(id);
+    }
     return Omemo2DeviceState(
       jid: json['jid'] as String,
       deviceId: json['deviceId'] as int,
@@ -448,25 +486,21 @@ class Omemo2DeviceState {
       pqIdentityKeyPair: omemo2B64Decode(json['pqIdentityKeyPair'] as String),
       signedPreKeys: recordMap(json['signedPreKeys']),
       preKeys: recordMap(json['preKeys']),
-      kemPreKeys: SplayTreeMap.of({
-        for (final e in (json['kemPreKeys'] as Map).entries)
-          int.parse(e.key as String): Omemo2KemRecord(
-            record: omemo2B64Decode((e.value as Map)['record'] as String),
-            lastResort: (e.value as Map)['lastResort'] as bool,
-          ),
-      }),
+      kemPreKeys: kemPreKeys,
       currentPreKeyId: json['currentPreKeyId'] as int,
       currentKemPreKeyId: json['currentKemPreKeyId'] as int,
       publishedKemPreKeyIds: {
-        for (final id in json['publishedKemPreKeyIds'] as List) id as int,
+        for (final id in (json['publishedKemPreKeyIds'] as List).cast<int>())
+          if (!discardedKemIds.contains(id)) id,
       },
       lastResortUses: [
-        for (final u in json['lastResortUses'] as List)
-          Omemo2LastResortUse(
-            (u as Map)['kem'] as int,
-            u['spk'] as int,
-            omemo2B64Decode(u['base'] as String),
-          ),
+        for (final use in (json['lastResortUses'] as List).cast<Map>())
+          if (kemPreKeys[use['kem']]?.lastResort == true)
+            Omemo2LastResortUse(
+              use['kem'] as int,
+              use['spk'] as int,
+              omemo2B64Decode(use['base'] as String),
+            ),
       ],
     );
   }

@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:test/test.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
+import 'package:omemo_pq/src/sce.dart';
 
 void main() {
   final now = DateTime.utc(2026, 7, 7, 8, 25, 36);

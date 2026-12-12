@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -604032731;
+  int get rustContentHash => 492306203;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -104,7 +104,7 @@ abstract class RustLibApi extends BaseApi {
     required int sid,
   });
 
-  Future<IdentityKeyPairData> crateApiKeysGenerateIdentityKeyPair();
+  Future<Uint8List> crateApiKeysGenerateIdentityKeyPair();
 
   Future<List<(KemPreKeyInfo, Uint8List)>> crateApiKeysGenerateKemPreKeys({
     required int startId,
@@ -113,7 +113,7 @@ abstract class RustLibApi extends BaseApi {
     required List<int> identityKeyPair,
   });
 
-  Future<PqIdentityKeyPairData> crateApiKeysGeneratePqIdentityKeyPair();
+  Future<Uint8List> crateApiKeysGeneratePqIdentityKeyPair();
 
   Future<List<(PreKeyInfo, Uint8List)>> crateApiKeysGeneratePreKeys({
     required int startId,
@@ -140,17 +140,6 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Uint8List crateApiKeysPqIdentityKeyPairPublic({required List<int> keyPair});
-
-  Future<Uint8List> crateApiKeysPqIdentitySign({
-    required List<int> keyPair,
-    required List<int> message,
-  });
-
-  Future<bool> crateApiKeysPqIdentityVerify({
-    required List<int> publicKey,
-    required List<int> message,
-    required List<int> signature,
-  });
 
   PreKeyInfo crateApiKeysPreKeyInfo({required List<int> record});
 
@@ -351,7 +340,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<IdentityKeyPairData> crateApiKeysGenerateIdentityKeyPair() {
+  Future<Uint8List> crateApiKeysGenerateIdentityKeyPair() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -364,7 +353,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_identity_key_pair_data,
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiKeysGenerateIdentityKeyPairConstMeta,
@@ -421,7 +410,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<PqIdentityKeyPairData> crateApiKeysGeneratePqIdentityKeyPair() {
+  Future<Uint8List> crateApiKeysGeneratePqIdentityKeyPair() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -434,7 +423,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_pq_identity_key_pair_data,
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: null,
         ),
         constMeta: kCrateApiKeysGeneratePqIdentityKeyPairConstMeta,
@@ -658,84 +647,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<Uint8List> crateApiKeysPqIdentitySign({
-    required List<int> keyPair,
-    required List<int> message,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_list_prim_u_8_loose(keyPair, serializer);
-          sse_encode_list_prim_u_8_loose(message, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 14,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_list_prim_u_8_strict,
-          decodeErrorData: sse_decode_omemo_pq_error,
-        ),
-        constMeta: kCrateApiKeysPqIdentitySignConstMeta,
-        argValues: [keyPair, message],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiKeysPqIdentitySignConstMeta => const TaskConstMeta(
-    debugName: "pq_identity_sign",
-    argNames: ["keyPair", "message"],
-  );
-
-  @override
-  Future<bool> crateApiKeysPqIdentityVerify({
-    required List<int> publicKey,
-    required List<int> message,
-    required List<int> signature,
-  }) {
-    return handler.executeNormal(
-      NormalTask(
-        callFfi: (port_) {
-          final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_list_prim_u_8_loose(publicKey, serializer);
-          sse_encode_list_prim_u_8_loose(message, serializer);
-          sse_encode_list_prim_u_8_loose(signature, serializer);
-          pdeCallFfi(
-            generalizedFrbRustBinding,
-            serializer,
-            funcId: 15,
-            port: port_,
-          );
-        },
-        codec: SseCodec(
-          decodeSuccessData: sse_decode_bool,
-          decodeErrorData: null,
-        ),
-        constMeta: kCrateApiKeysPqIdentityVerifyConstMeta,
-        argValues: [publicKey, message, signature],
-        apiImpl: this,
-      ),
-    );
-  }
-
-  TaskConstMeta get kCrateApiKeysPqIdentityVerifyConstMeta =>
-      const TaskConstMeta(
-        debugName: "pq_identity_verify",
-        argNames: ["publicKey", "message", "signature"],
-      );
-
-  @override
   PreKeyInfo crateApiKeysPreKeyInfo({required List<int> record}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_pre_key_info,
@@ -769,7 +687,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 15,
             port: port_,
           );
         },
@@ -810,7 +728,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 16,
             port: port_,
           );
         },
@@ -859,7 +777,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 17,
             port: port_,
           );
         },
@@ -905,7 +823,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(session, serializer);
           sse_encode_i_64(nowMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 18)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_session_info,
@@ -945,7 +863,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 19,
             port: port_,
           );
         },
@@ -993,7 +911,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 20,
             port: port_,
           );
         },
@@ -1045,7 +963,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 21,
             port: port_,
           );
         },
@@ -1084,7 +1002,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_prim_u_8_loose(record, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_signed_pre_key_info,
@@ -1125,7 +1043,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 23,
             port: port_,
           );
         },
@@ -1181,7 +1099,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 24,
             port: port_,
           );
         },
@@ -1301,18 +1219,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  IdentityKeyPairData dco_decode_identity_key_pair_data(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return IdentityKeyPairData(
-      keyPair: dco_decode_list_prim_u_8_strict(arr[0]),
-      publicKey: dco_decode_list_prim_u_8_strict(arr[1]),
-    );
-  }
-
-  @protected
   KemPreKeyInfo dco_decode_kem_pre_key_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -1416,13 +1322,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LocalIdentity dco_decode_local_identity(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
     return LocalIdentity(
       identityKeyPair: dco_decode_list_prim_u_8_strict(arr[0]),
-      registrationId: dco_decode_u_32(arr[1]),
-      jid: dco_decode_String(arr[2]),
-      deviceId: dco_decode_u_32(arr[3]),
+      jid: dco_decode_String(arr[1]),
+      deviceId: dco_decode_u_32(arr[2]),
     );
   }
 
@@ -1463,39 +1368,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PqIdentityKeyPairData dco_decode_pq_identity_key_pair_data(dynamic raw) {
-    // Codec=Dco (DartCObject based), see doc to use other codecs
-    final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return PqIdentityKeyPairData(
-      keyPair: dco_decode_list_prim_u_8_strict(arr[0]),
-      publicKey: dco_decode_list_prim_u_8_strict(arr[1]),
-    );
-  }
-
-  @protected
   PreKeyBundleData dco_decode_pre_key_bundle_data(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 15)
-      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return PreKeyBundleData(
-      registrationId: dco_decode_u_32(arr[0]),
-      deviceId: dco_decode_u_32(arr[1]),
-      preKeyId: dco_decode_opt_box_autoadd_u_32(arr[2]),
-      preKeyPublic: dco_decode_opt_list_prim_u_8_strict(arr[3]),
-      signedPreKeyId: dco_decode_u_32(arr[4]),
-      signedPreKeyPublic: dco_decode_list_prim_u_8_strict(arr[5]),
-      signedPreKeySignature: dco_decode_list_prim_u_8_strict(arr[6]),
-      kemPreKeyId: dco_decode_u_32(arr[7]),
-      kemPreKeyPublic: dco_decode_list_prim_u_8_strict(arr[8]),
-      kemPreKeySignature: dco_decode_list_prim_u_8_strict(arr[9]),
-      identityKey: dco_decode_list_prim_u_8_strict(arr[10]),
-      pqIdentityKey: dco_decode_list_prim_u_8_strict(arr[11]),
-      pqSignature: dco_decode_list_prim_u_8_strict(arr[12]),
-      ikSignature: dco_decode_list_prim_u_8_strict(arr[13]),
-      kemBinding: dco_decode_list_prim_u_8_strict(arr[14]),
+      preKeyId: dco_decode_opt_box_autoadd_u_32(arr[0]),
+      preKeyPublic: dco_decode_opt_list_prim_u_8_strict(arr[1]),
+      signedPreKeyId: dco_decode_u_32(arr[2]),
+      signedPreKeyPublic: dco_decode_list_prim_u_8_strict(arr[3]),
+      signedPreKeySignature: dco_decode_list_prim_u_8_strict(arr[4]),
+      kemPreKeyId: dco_decode_u_32(arr[5]),
+      kemPreKeyPublic: dco_decode_list_prim_u_8_strict(arr[6]),
+      kemPreKeySignature: dco_decode_list_prim_u_8_strict(arr[7]),
+      identityKey: dco_decode_list_prim_u_8_strict(arr[8]),
+      pqIdentityKey: dco_decode_list_prim_u_8_strict(arr[9]),
+      pqSignature: dco_decode_list_prim_u_8_strict(arr[10]),
+      ikSignature: dco_decode_list_prim_u_8_strict(arr[11]),
+      kemBinding: dco_decode_list_prim_u_8_strict(arr[12]),
     );
   }
 
@@ -1511,7 +1402,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       signedPreKey: dco_decode_opt_list_prim_u_8_strict(arr[2]),
       preKey: dco_decode_opt_list_prim_u_8_strict(arr[3]),
       kemPreKey: dco_decode_opt_list_prim_u_8_strict(arr[4]),
-      seenLastResort: dco_decode_list_kem_pre_key_use(arr[5]),
+      lastResortUses: dco_decode_list_kem_pre_key_use(arr[5]),
     );
   }
 
@@ -1519,17 +1410,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PreKeyDecryptResult dco_decode_pre_key_decrypt_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return PreKeyDecryptResult(
       plaintext: dco_decode_list_prim_u_8_strict(arr[0]),
       session: dco_decode_list_prim_u_8_strict(arr[1]),
       remoteIdentityKey: dco_decode_list_prim_u_8_strict(arr[2]),
-      identityReplaced: dco_decode_bool(arr[3]),
-      consumedPreKeyId: dco_decode_opt_box_autoadd_u_32(arr[4]),
-      kemUsed: dco_decode_opt_box_autoadd_kem_pre_key_use(arr[5]),
-      counter: dco_decode_u_32(arr[6]),
-      ratchetKey: dco_decode_list_prim_u_8_strict(arr[7]),
+      consumedPreKeyId: dco_decode_opt_box_autoadd_u_32(arr[3]),
+      kemPreKeyUse: dco_decode_opt_box_autoadd_kem_pre_key_use(arr[4]),
     );
   }
 
@@ -1549,18 +1437,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PreKeyMessageInfo dco_decode_pre_key_message_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return PreKeyMessageInfo(
-      version: dco_decode_u_8(arr[0]),
-      registrationId: dco_decode_u_32(arr[1]),
-      preKeyId: dco_decode_opt_box_autoadd_u_32(arr[2]),
-      signedPreKeyId: dco_decode_u_32(arr[3]),
-      kemPreKeyId: dco_decode_opt_box_autoadd_u_32(arr[4]),
-      baseKey: dco_decode_list_prim_u_8_strict(arr[5]),
-      identityKey: dco_decode_list_prim_u_8_strict(arr[6]),
-      counter: dco_decode_u_32(arr[7]),
-      ratchetKey: dco_decode_list_prim_u_8_strict(arr[8]),
+      preKeyId: dco_decode_opt_box_autoadd_u_32(arr[0]),
+      signedPreKeyId: dco_decode_u_32(arr[1]),
+      kemPreKeyId: dco_decode_opt_box_autoadd_u_32(arr[2]),
+      baseKey: dco_decode_list_prim_u_8_strict(arr[3]),
+      identityKey: dco_decode_list_prim_u_8_strict(arr[4]),
     );
   }
 
@@ -1623,14 +1507,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SessionInfo dco_decode_session_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
     return SessionInfo(
       remoteIdentityKey: dco_decode_opt_list_prim_u_8_strict(arr[0]),
-      localIdentityKey: dco_decode_opt_list_prim_u_8_strict(arr[1]),
-      hasCurrentState: dco_decode_bool(arr[2]),
-      usable: dco_decode_bool(arr[3]),
-      version: dco_decode_u_32(arr[4]),
+      usable: dco_decode_bool(arr[1]),
     );
   }
 
@@ -1777,16 +1658,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  IdentityKeyPairData sse_decode_identity_key_pair_data(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_keyPair = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_publicKey = sse_decode_list_prim_u_8_strict(deserializer);
-    return IdentityKeyPairData(keyPair: var_keyPair, publicKey: var_publicKey);
-  }
-
-  @protected
   KemPreKeyInfo sse_decode_kem_pre_key_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_id = sse_decode_u_32(deserializer);
@@ -1927,12 +1798,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   LocalIdentity sse_decode_local_identity(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_identityKeyPair = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_registrationId = sse_decode_u_32(deserializer);
     var var_jid = sse_decode_String(deserializer);
     var var_deviceId = sse_decode_u_32(deserializer);
     return LocalIdentity(
       identityKeyPair: var_identityKeyPair,
-      registrationId: var_registrationId,
       jid: var_jid,
       deviceId: var_deviceId,
     );
@@ -1991,25 +1860,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  PqIdentityKeyPairData sse_decode_pq_identity_key_pair_data(
-    SseDeserializer deserializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_keyPair = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_publicKey = sse_decode_list_prim_u_8_strict(deserializer);
-    return PqIdentityKeyPairData(
-      keyPair: var_keyPair,
-      publicKey: var_publicKey,
-    );
-  }
-
-  @protected
   PreKeyBundleData sse_decode_pre_key_bundle_data(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_registrationId = sse_decode_u_32(deserializer);
-    var var_deviceId = sse_decode_u_32(deserializer);
     var var_preKeyId = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_preKeyPublic = sse_decode_opt_list_prim_u_8_strict(deserializer);
     var var_signedPreKeyId = sse_decode_u_32(deserializer);
@@ -2026,8 +1880,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_ikSignature = sse_decode_list_prim_u_8_strict(deserializer);
     var var_kemBinding = sse_decode_list_prim_u_8_strict(deserializer);
     return PreKeyBundleData(
-      registrationId: var_registrationId,
-      deviceId: var_deviceId,
       preKeyId: var_preKeyId,
       preKeyPublic: var_preKeyPublic,
       signedPreKeyId: var_signedPreKeyId,
@@ -2054,14 +1906,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_signedPreKey = sse_decode_opt_list_prim_u_8_strict(deserializer);
     var var_preKey = sse_decode_opt_list_prim_u_8_strict(deserializer);
     var var_kemPreKey = sse_decode_opt_list_prim_u_8_strict(deserializer);
-    var var_seenLastResort = sse_decode_list_kem_pre_key_use(deserializer);
+    var var_lastResortUses = sse_decode_list_kem_pre_key_use(deserializer);
     return PreKeyDecryptInput(
       session: var_session,
       ciphertext: var_ciphertext,
       signedPreKey: var_signedPreKey,
       preKey: var_preKey,
       kemPreKey: var_kemPreKey,
-      seenLastResort: var_seenLastResort,
+      lastResortUses: var_lastResortUses,
     );
   }
 
@@ -2073,20 +1925,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_plaintext = sse_decode_list_prim_u_8_strict(deserializer);
     var var_session = sse_decode_list_prim_u_8_strict(deserializer);
     var var_remoteIdentityKey = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_identityReplaced = sse_decode_bool(deserializer);
     var var_consumedPreKeyId = sse_decode_opt_box_autoadd_u_32(deserializer);
-    var var_kemUsed = sse_decode_opt_box_autoadd_kem_pre_key_use(deserializer);
-    var var_counter = sse_decode_u_32(deserializer);
-    var var_ratchetKey = sse_decode_list_prim_u_8_strict(deserializer);
+    var var_kemPreKeyUse = sse_decode_opt_box_autoadd_kem_pre_key_use(
+      deserializer,
+    );
     return PreKeyDecryptResult(
       plaintext: var_plaintext,
       session: var_session,
       remoteIdentityKey: var_remoteIdentityKey,
-      identityReplaced: var_identityReplaced,
       consumedPreKeyId: var_consumedPreKeyId,
-      kemUsed: var_kemUsed,
-      counter: var_counter,
-      ratchetKey: var_ratchetKey,
+      kemPreKeyUse: var_kemPreKeyUse,
     );
   }
 
@@ -2103,25 +1951,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_version = sse_decode_u_8(deserializer);
-    var var_registrationId = sse_decode_u_32(deserializer);
     var var_preKeyId = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_signedPreKeyId = sse_decode_u_32(deserializer);
     var var_kemPreKeyId = sse_decode_opt_box_autoadd_u_32(deserializer);
     var var_baseKey = sse_decode_list_prim_u_8_strict(deserializer);
     var var_identityKey = sse_decode_list_prim_u_8_strict(deserializer);
-    var var_counter = sse_decode_u_32(deserializer);
-    var var_ratchetKey = sse_decode_list_prim_u_8_strict(deserializer);
     return PreKeyMessageInfo(
-      version: var_version,
-      registrationId: var_registrationId,
       preKeyId: var_preKeyId,
       signedPreKeyId: var_signedPreKeyId,
       kemPreKeyId: var_kemPreKeyId,
       baseKey: var_baseKey,
       identityKey: var_identityKey,
-      counter: var_counter,
-      ratchetKey: var_ratchetKey,
     );
   }
 
@@ -2171,18 +2011,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_remoteIdentityKey = sse_decode_opt_list_prim_u_8_strict(
       deserializer,
     );
-    var var_localIdentityKey = sse_decode_opt_list_prim_u_8_strict(
-      deserializer,
-    );
-    var var_hasCurrentState = sse_decode_bool(deserializer);
     var var_usable = sse_decode_bool(deserializer);
-    var var_version = sse_decode_u_32(deserializer);
     return SessionInfo(
       remoteIdentityKey: var_remoteIdentityKey,
-      localIdentityKey: var_localIdentityKey,
-      hasCurrentState: var_hasCurrentState,
       usable: var_usable,
-      version: var_version,
     );
   }
 
@@ -2330,16 +2162,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_identity_key_pair_data(
-    IdentityKeyPairData self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_prim_u_8_strict(self.keyPair, serializer);
-    sse_encode_list_prim_u_8_strict(self.publicKey, serializer);
-  }
-
-  @protected
   void sse_encode_kem_pre_key_info(
     KemPreKeyInfo self,
     SseSerializer serializer,
@@ -2463,7 +2285,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_local_identity(LocalIdentity self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(self.identityKeyPair, serializer);
-    sse_encode_u_32(self.registrationId, serializer);
     sse_encode_String(self.jid, serializer);
     sse_encode_u_32(self.deviceId, serializer);
   }
@@ -2521,23 +2342,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_pq_identity_key_pair_data(
-    PqIdentityKeyPairData self,
-    SseSerializer serializer,
-  ) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_list_prim_u_8_strict(self.keyPair, serializer);
-    sse_encode_list_prim_u_8_strict(self.publicKey, serializer);
-  }
-
-  @protected
   void sse_encode_pre_key_bundle_data(
     PreKeyBundleData self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_32(self.registrationId, serializer);
-    sse_encode_u_32(self.deviceId, serializer);
     sse_encode_opt_box_autoadd_u_32(self.preKeyId, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.preKeyPublic, serializer);
     sse_encode_u_32(self.signedPreKeyId, serializer);
@@ -2564,7 +2373,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_list_prim_u_8_strict(self.signedPreKey, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.preKey, serializer);
     sse_encode_opt_list_prim_u_8_strict(self.kemPreKey, serializer);
-    sse_encode_list_kem_pre_key_use(self.seenLastResort, serializer);
+    sse_encode_list_kem_pre_key_use(self.lastResortUses, serializer);
   }
 
   @protected
@@ -2576,11 +2385,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_list_prim_u_8_strict(self.plaintext, serializer);
     sse_encode_list_prim_u_8_strict(self.session, serializer);
     sse_encode_list_prim_u_8_strict(self.remoteIdentityKey, serializer);
-    sse_encode_bool(self.identityReplaced, serializer);
     sse_encode_opt_box_autoadd_u_32(self.consumedPreKeyId, serializer);
-    sse_encode_opt_box_autoadd_kem_pre_key_use(self.kemUsed, serializer);
-    sse_encode_u_32(self.counter, serializer);
-    sse_encode_list_prim_u_8_strict(self.ratchetKey, serializer);
+    sse_encode_opt_box_autoadd_kem_pre_key_use(self.kemPreKeyUse, serializer);
   }
 
   @protected
@@ -2596,15 +2402,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_8(self.version, serializer);
-    sse_encode_u_32(self.registrationId, serializer);
     sse_encode_opt_box_autoadd_u_32(self.preKeyId, serializer);
     sse_encode_u_32(self.signedPreKeyId, serializer);
     sse_encode_opt_box_autoadd_u_32(self.kemPreKeyId, serializer);
     sse_encode_list_prim_u_8_strict(self.baseKey, serializer);
     sse_encode_list_prim_u_8_strict(self.identityKey, serializer);
-    sse_encode_u_32(self.counter, serializer);
-    sse_encode_list_prim_u_8_strict(self.ratchetKey, serializer);
   }
 
   @protected
@@ -2648,10 +2450,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_session_info(SessionInfo self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_opt_list_prim_u_8_strict(self.remoteIdentityKey, serializer);
-    sse_encode_opt_list_prim_u_8_strict(self.localIdentityKey, serializer);
-    sse_encode_bool(self.hasCurrentState, serializer);
     sse_encode_bool(self.usable, serializer);
-    sse_encode_u_32(self.version, serializer);
   }
 
   @protected

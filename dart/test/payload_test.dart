@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
+import 'package:omemo_pq/src/rust/api/error.dart';
 import 'package:omemo_pq/src/payload.dart';
 
 const _alice = 'alice@example.com';

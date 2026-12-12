@@ -205,7 +205,7 @@ mod tests {
         assert_ne!(short, long);
         assert_eq!(long, kmac256(&[1u8; 300], b"x", b"", 32));
         // The requested length is part of the input, not a truncation.
-        assert_ne!(kmac256(&[1u8; 32], b"x", b"", 64)[..32], short[..]);
+        assert_ne!(kmac256(&[1u8; 135], b"x", b"", 64)[..32], short[..]);
     }
 
     #[test]

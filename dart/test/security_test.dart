@@ -9,7 +9,9 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
+import 'package:omemo_pq/src/constants.dart' show omemo2PqIdentityKeyLength;
 import 'package:omemo_pq/src/rust/api/auth.dart' as auth;
+import 'package:omemo_pq/src/rust/api/error.dart';
 import 'package:omemo_pq/src/rust/api/session.dart' as rs;
 import 'support.dart';
 
@@ -26,26 +28,26 @@ void main() {
     bob = await Peer.create('bob@example.com');
   });
 
+  Future<Omemo2EncryptedMessage> fromAlice(String body) async => wire(
+    await alice.manager.encrypt(recipients: [bob.jid], to: bob.jid, body: body),
+  );
+
   Future<Omemo2EncryptedMessage> opening() async {
     await alice.manager.buildSession(bob.jid, bob.id, bob.published!);
-    return wire(
-      await alice.manager.encrypt(
-        recipients: [bob.jid],
-        to: bob.jid,
-        body: 'x',
-      ),
-    );
+    return fromAlice('x');
   }
 
   Future<Omemo2DecryptResult> atBob(
     Omemo2EncryptedMessage m, {
     String? from,
     String? to,
-  }) => bob.manager.decrypt(
-    m,
-    from: from ?? alice.jid,
-    expectedTo: to ?? bob.jid,
-  );
+  }) => bob.manager.decryptMessage(m, from: from ?? alice.jid, expectedTo: to);
+
+  Future<void> establishAtBob() async {
+    await atBob(await opening());
+    final reply = await bob.manager.encryptKeyTransport(alice.jid, alice.id);
+    await alice.manager.decryptMessage(wire(reply!), from: bob.jid);
+  }
 
   Matcher throwsCrypto<T extends Omemo2CryptoException>() => throwsA(isA<T>());
 
@@ -159,27 +161,39 @@ void main() {
   });
 
   group('session building', () {
-    test('a bundle that does not verify', () async {
-      final b = bob.published!;
-      final forged = Omemo2Bundle(
-        signedPreKeyId: b.signedPreKeyId,
-        signedPreKey: b.signedPreKey,
-        signedPreKeySignature: b.signedPreKeySignature,
-        identityKey: b.identityKey,
-        preKeys: b.preKeys,
-        kemSignedPreKeyId: b.kemSignedPreKeyId,
-        kemSignedPreKey: b.kemSignedPreKey,
-        kemSignedPreKeySignature: b.kemSignedPreKeySignature,
-        kemPreKeys: b.kemPreKeys.sublist(1),
-        pqIdentity: b.pqIdentity,
+    for (final alterKemBinding in [true, false]) {
+      test(
+        alterKemBinding
+            ? 'a bundle with a changed KEM binding leaves no pin or session'
+            : 'an invalid signed pre-key signature leaves no pin or session',
+        () async {
+          final b = bob.published!;
+          final forged = Omemo2Bundle(
+            signedPreKeyId: b.signedPreKeyId,
+            signedPreKey: b.signedPreKey,
+            signedPreKeySignature: alterKemBinding
+                ? b.signedPreKeySignature
+                : _flip(b.signedPreKeySignature),
+            identityKey: b.identityKey,
+            preKeys: b.preKeys,
+            kemSignedPreKeyId: b.kemSignedPreKeyId,
+            kemSignedPreKey: b.kemSignedPreKey,
+            kemSignedPreKeySignature: b.kemSignedPreKeySignature,
+            kemPreKeys: alterKemBinding
+                ? b.kemPreKeys.sublist(1)
+                : b.kemPreKeys,
+            pqIdentity: b.pqIdentity,
+          );
+          expect(await forged.verifyPqIdentity(), !alterKemBinding);
+          await expectLater(
+            alice.manager.buildSession(bob.jid, bob.id, forged),
+            throwsCrypto<Omemo2BundleRefusedException>(),
+          );
+          expect(alice.store.pins, isEmpty);
+          expect(await alice.manager.hasSession(bob.jid, bob.id), isFalse);
+        },
       );
-      await expectLater(
-        alice.manager.buildSession(bob.jid, bob.id, forged),
-        throwsCrypto<Omemo2BundleRefusedException>(),
-      );
-      expect(alice.store.pins, isEmpty);
-      expect(await alice.manager.hasSession(bob.jid, bob.id), isFalse);
-    });
+    }
 
     test('a bundle without PQ identity (never downgrade)', () async {
       final b = bob.published!;
@@ -213,25 +227,46 @@ void main() {
       );
     });
 
-    test('no one-time EC pre-key unless explicitly allowed', () async {
-      final b = bob.published!;
-      final empty = Omemo2Bundle(
-        signedPreKeyId: b.signedPreKeyId,
-        signedPreKey: b.signedPreKey,
-        signedPreKeySignature: b.signedPreKeySignature,
-        identityKey: b.identityKey,
-        preKeys: const {},
-        kemSignedPreKeyId: b.kemSignedPreKeyId,
-        kemSignedPreKey: b.kemSignedPreKey,
-        kemSignedPreKeySignature: b.kemSignedPreKeySignature,
-        kemPreKeys: b.kemPreKeys,
-        pqIdentity: b.pqIdentity,
-      );
-      await expectLater(
-        alice.manager.buildSession(bob.jid, bob.id, empty),
-        throwsCrypto<Omemo2BundleRefusedException>(),
-      );
-    });
+    test(
+      'both peers must allow handshakes without a one-time EC key',
+      () async {
+        final b = bob.published!;
+        final empty = Omemo2Bundle(
+          signedPreKeyId: b.signedPreKeyId,
+          signedPreKey: b.signedPreKey,
+          signedPreKeySignature: b.signedPreKeySignature,
+          identityKey: b.identityKey,
+          preKeys: const {},
+          kemSignedPreKeyId: b.kemSignedPreKeyId,
+          kemSignedPreKey: b.kemSignedPreKey,
+          kemSignedPreKeySignature: b.kemSignedPreKeySignature,
+          kemPreKeys: b.kemPreKeys,
+          pqIdentity: b.pqIdentity,
+        );
+        await expectLater(
+          alice.manager.buildSession(bob.jid, bob.id, empty),
+          throwsCrypto<Omemo2BundleRefusedException>(),
+        );
+
+        alice.manager.allowSessionWithoutOneTimePreKey = true;
+        await alice.manager.buildSession(bob.jid, bob.id, empty);
+        final outgoing = await alice.manager.encrypt(
+          recipients: [bob.jid],
+          to: bob.jid,
+          body: 'signed pre-key',
+        );
+        final message = wire(outgoing);
+        await expectLater(atBob(message), throwsCrypto());
+        await expectUntouched();
+
+        bob.manager.allowSessionWithoutOneTimePreKey = true;
+        expect((await atBob(message)).content?.body, 'signed pre-key');
+        expect(
+          bob.manager.device.preKeys,
+          hasLength(omemo2NumPreKeysToPublish),
+        );
+      },
+    );
   });
 
   group('key routing', () {
@@ -273,20 +308,8 @@ void main() {
 
   group('replay', () {
     test('the same stanza twice is a duplicate', () async {
-      await atBob(await opening());
-      final complete = await bob.manager.buildEmptyMessage(alice.jid, alice.id);
-      await alice.manager.decrypt(
-        wire(complete!),
-        from: bob.jid,
-        expectedTo: alice.jid,
-      );
-      final m = wire(
-        await alice.manager.encrypt(
-          recipients: [bob.jid],
-          to: bob.jid,
-          body: 'y',
-        ),
-      );
+      await establishAtBob();
+      final m = await fromAlice('y');
       await atBob(m);
       await expectLater(
         atBob(m),
@@ -303,7 +326,14 @@ void main() {
         // The session is lost (or an attacker replays to a reset device).
         await bob.store.deleteSession(alice.jid, alice.id);
         await bob.restart();
-        await expectLater(atBob(m), throwsCrypto());
+        await expectLater(
+          atBob(m),
+          throwsA(
+            isA<Omemo2BrokenSessionException>()
+                .having((e) => e.jid, 'jid', alice.jid)
+                .having((e) => e.deviceId, 'deviceId', alice.id),
+          ),
+        );
         expect(await bob.manager.hasSession(alice.jid, alice.id), isFalse);
       },
     );
@@ -338,8 +368,8 @@ void main() {
           kemSignedPreKeySignature: b.kemSignedPreKeySignature,
           kemPreKeys: const [],
           pqIdentity: Omemo2PqIdentity(
-            identityKey: b.pqIdentity!.identityKey,
-            signature: sig.pqSignature,
+            pqIdentityKey: b.pqIdentity!.pqIdentityKey,
+            pqSignature: sig.pqSignature,
             ikSignature: sig.ikSignature,
           ),
         ),
@@ -377,10 +407,10 @@ void main() {
               signedPreKey: restored.signedPreKeys[info.signedPreKeyId],
               preKey: ecPreKey,
               kemPreKey: restored.kemPreKeys[b.kemSignedPreKeyId]!.record,
-              seenLastResort: seen,
+              lastResortUses: seen,
             ),
           );
-      expect((await replay(const [])).kemUsed, isNotNull);
+      expect((await replay(const [])).kemPreKeyUse, isNotNull);
       await expectLater(
         replay([
           for (final u in restored.lastResortUses)
@@ -402,61 +432,88 @@ void main() {
   });
 
   group('payload', () {
-    test('a flipped payload byte is refused', () async {
-      final m = await opening();
-      final tampered = Omemo2EncryptedMessage(
-        sid: m.sid,
-        payload: _flip(m.payload!, 3),
-        commit: m.commit,
-        keysByJid: m.keysByJid,
-      )..pqAuth = m.pqAuth;
-      await expectLater(atBob(tampered), throwsCrypto());
-    });
+    for (final (description, change) in [
+      (
+        'damaged payload',
+        (Omemo2EncryptedMessage m) => (_flip(m.payload!), m.commit),
+      ),
+      (
+        'short payload',
+        (Omemo2EncryptedMessage m) => (Uint8List(15), m.commit),
+      ),
+      ('missing commitment', (Omemo2EncryptedMessage m) => (m.payload, null)),
+      (
+        'short commitment',
+        (Omemo2EncryptedMessage m) => (m.payload, Uint8List(63)),
+      ),
+    ]) {
+      test('a $description leaves the session untouched', () async {
+        final m = await opening();
+        final (payload, commit) = change(m);
+        final malformed = Omemo2EncryptedMessage(
+          sid: m.sid,
+          payload: payload,
+          commit: commit,
+          keysByJid: m.keysByJid,
+        )..pqAuth = m.pqAuth;
+        await expectLater(atBob(malformed), throwsCrypto());
+        await expectUntouched();
+        expect((await atBob(m)).content?.body, 'x');
+      });
+    }
 
-    test('a missing commitment is refused', () async {
-      final m = await opening();
-      final stripped = Omemo2EncryptedMessage(
-        sid: m.sid,
-        payload: m.payload,
-        keysByJid: m.keysByJid,
-      )..pqAuth = m.pqAuth;
-      await expectLater(atBob(stripped), throwsCrypto());
-    });
+    test(
+      'wrong SCE recipient leaves an established ratchet untouched',
+      () async {
+        await establishAtBob();
+        final message = await fromAlice('ratchet');
+        expect(message.keysByJid[bob.jid]!.single.kex, isFalse);
+        final before = await bob.store.loadSession(alice.jid, alice.id);
+        await expectLater(
+          atBob(message, to: 'room@muc.example.com'),
+          throwsCrypto(),
+        );
+        expect(await bob.store.loadSession(alice.jid, alice.id), before);
+        expect((await atBob(message)).content?.body, 'ratchet');
+      },
+    );
 
-    test('the wrong <to> (redirected from a MUC) is refused', () async {
-      final m = await opening();
-      await expectLater(atBob(m, to: 'room@muc.example.com'), throwsCrypto());
-    });
-
-    test('a forged sender device id is refused', () async {
-      final m = await opening();
-      final forged = Omemo2EncryptedMessage(
-        sid: m.sid + 1,
-        payload: m.payload,
-        commit: m.commit,
-        keysByJid: m.keysByJid,
-      )..pqAuth = m.pqAuth;
-      await expectLater(atBob(forged), throwsCrypto());
-    });
+    test(
+      'tries the next wrapped key when the first opens a different payload',
+      () async {
+        await establishAtBob();
+        final first = await fromAlice('first');
+        final second = await fromAlice('second');
+        second.keysByJid[bob.jid]!.insert(0, first.keysByJid[bob.jid]!.single);
+        expect((await atBob(second)).content?.body, 'second');
+        expect((await atBob(first)).content?.body, 'first');
+      },
+    );
   });
 
   group('trust', () {
-    test('a compromised sender is not decrypted', () async {
-      await atBob(await opening());
+    test('a compromised fingerprint cannot open a new session', () async {
       await bob.store.setFingerprintStatus(
         alice.jid,
         alice.manager.fingerprint,
         const Omemo2FingerprintStatus(Omemo2Trust.compromised, active: true),
       );
-      final m = wire(
-        await alice.manager.encrypt(
-          recipients: [bob.jid],
-          to: bob.jid,
-          body: 'y',
-        ),
-      );
-      await expectLater(atBob(m), throwsCrypto());
+      await expectLater(atBob(await opening()), throwsCrypto());
+      await expectUntouched();
     });
+
+    test(
+      'a compromised fingerprint cannot use an established session',
+      () async {
+        await establishAtBob();
+        await bob.store.setFingerprintStatus(
+          alice.jid,
+          alice.manager.fingerprint,
+          const Omemo2FingerprintStatus(Omemo2Trust.compromised, active: true),
+        );
+        await expectLater(atBob(await fromAlice('y')), throwsCrypto());
+      },
+    );
 
     test('untrusted devices get no key; nothing readable is refused', () async {
       await alice.manager.buildSession(bob.jid, bob.id, bob.published!);
@@ -479,14 +536,17 @@ void main() {
     });
 
     test('session completion ignores trust but needs a session', () async {
-      expect(await alice.manager.buildEmptyMessage(bob.jid, bob.id), isNull);
+      expect(await alice.manager.encryptKeyTransport(bob.jid, bob.id), isNull);
       await alice.manager.buildSession(bob.jid, bob.id, bob.published!);
       await alice.store.setFingerprintStatus(
         bob.jid,
         bob.manager.fingerprint,
         const Omemo2FingerprintStatus(Omemo2Trust.untrusted, active: true),
       );
-      expect(await alice.manager.buildEmptyMessage(bob.jid, bob.id), isNotNull);
+      expect(
+        await alice.manager.encryptKeyTransport(bob.jid, bob.id),
+        isNotNull,
+      );
     });
   });
 
@@ -494,8 +554,11 @@ void main() {
     'a Whisper message without a session reports a broken session',
     () async {
       await atBob(await opening());
-      final complete = await bob.manager.buildEmptyMessage(alice.jid, alice.id);
-      await alice.manager.decrypt(
+      final complete = await bob.manager.encryptKeyTransport(
+        alice.jid,
+        alice.id,
+      );
+      await alice.manager.decryptMessage(
         wire(complete!),
         from: bob.jid,
         expectedTo: alice.jid,

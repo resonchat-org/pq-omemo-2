@@ -13,6 +13,7 @@ import 'package:xml/xml.dart';
 import 'package:omemo_pq/src/base64.dart';
 import 'package:omemo_pq/src/constants.dart';
 import 'package:omemo_pq/src/rust/api/auth.dart' as rust;
+import 'package:omemo_pq/src/wire_id.dart';
 import 'package:omemo_pq/src/xml_writer.dart';
 
 /// `decodeOmemo2EcPublicKey`: raw 32-byte Curve25519 keys, or 33 bytes
@@ -52,16 +53,16 @@ class Omemo2KemPreKey {
 /// `IqParser.PqIdentity`: the hybrid identity carried by a bundle.
 class Omemo2PqIdentity {
   const Omemo2PqIdentity({
-    required this.identityKey,
-    required this.signature,
+    required this.pqIdentityKey,
+    required this.pqSignature,
     required this.ikSignature,
   });
 
   /// ML-DSA-87 public key (2592 bytes).
-  final Uint8List identityKey;
+  final Uint8List pqIdentityKey;
 
   /// ML-DSA-87 signature over the v4 transcript (4627 bytes).
-  final Uint8List signature;
+  final Uint8List pqSignature;
 
   /// Classical XEdDSA signature over the same transcript (64 bytes).
   final Uint8List ikSignature;
@@ -126,9 +127,9 @@ class Omemo2Bundle {
     try {
       return await rust.verifyBundle(
         identityKey: identityKey,
-        pqIdentityKey: pq.identityKey,
+        pqIdentityKey: pq.pqIdentityKey,
         signature: rust.DualSignature(
-          pqSignature: pq.signature,
+          pqSignature: pq.pqSignature,
           ikSignature: pq.ikSignature,
         ),
         signedPreKeyId: signedPreKeyId,
@@ -195,9 +196,9 @@ class Omemo2Bundle {
         omemo2Element(
           'pq-ik',
           attributes: {'type': omemo2PqIdentityAlgorithm},
-          text: omemo2B64Encode(pq.identityKey),
+          text: omemo2B64Encode(pq.pqIdentityKey),
         ),
-        omemo2Element('pq-sig', text: omemo2B64Encode(pq.signature)),
+        omemo2Element('pq-sig', text: omemo2B64Encode(pq.pqSignature)),
         omemo2Element('ik-sig', text: omemo2B64Encode(pq.ikSignature)),
       ],
     ],
@@ -214,7 +215,7 @@ class Omemo2Bundle {
     }
     final spkEl = omemo2FindChild(bundle, 'spk');
     if (spkEl == null) return null;
-    final spkId = int.tryParse(spkEl.getAttribute('id') ?? '');
+    final spkId = parsePreKeyId(spkEl.getAttribute('id'));
     if (spkId == null) return null;
     final spk = omemo2DecodeEcPublicKey(
       omemo2B64DecodeOrNull(spkEl.innerText) ?? const [],
@@ -241,14 +242,15 @@ class Omemo2Bundle {
         !omemo2IsMlKem1024PublicKey(kemSpk)) {
       return null;
     }
-    final kemSpkId = int.tryParse(kemSpkEl.getAttribute('id') ?? '') ?? 0;
+    final kemSpkId = parsePreKeyId(kemSpkEl.getAttribute('id') ?? '0');
+    if (kemSpkId == null) return null;
 
     final preKeys = <int, Uint8List>{};
     final prekeysEl = omemo2FindChild(bundle, 'prekeys');
     if (prekeysEl != null) {
       for (final pk in prekeysEl.childElements) {
         if (pk.name.qualified != 'pk') continue;
-        final id = int.tryParse(pk.getAttribute('id') ?? '');
+        final id = parsePreKeyId(pk.getAttribute('id'));
         if (id == null) continue;
         final key = omemo2DecodeEcPublicKey(
           omemo2B64DecodeOrNull(pk.innerText) ?? const [],
@@ -263,7 +265,7 @@ class Omemo2Bundle {
       for (final k in kemPrekeysEl.childElements) {
         if (k.name.qualified != 'kem-pk') continue;
         if (!_hasFixedAlgorithm(k, omemo2KemAlgorithm)) continue;
-        final id = int.tryParse(k.getAttribute('id') ?? '');
+        final id = parsePreKeyId(k.getAttribute('id'));
         if (id == null) continue;
         final sigAttr = k.getAttribute('sig');
         final Uint8List sig;
@@ -316,8 +318,8 @@ Omemo2PqIdentity? _parsePqIdentity(XmlElement bundle) {
     return null;
   }
   return Omemo2PqIdentity(
-    identityKey: pqIk,
-    signature: pqSigBytes,
+    pqIdentityKey: pqIk,
+    pqSignature: pqSigBytes,
     ikSignature: ikSigBytes,
   );
 }
@@ -346,8 +348,8 @@ Set<int> omemo2DeviceListFromXml(XmlElement? devices) {
   for (final device in devices.childElements) {
     if (device.name.qualified != 'device') continue;
     if (ids.length >= omemo2MaxDevicesPerJid) break;
-    final id = int.tryParse(device.getAttribute('id') ?? '');
-    if (id != null && id > 0) ids.add(id);
+    final id = parseDeviceId(device.getAttribute('id'));
+    if (id != null) ids.add(id);
   }
   return ids;
 }

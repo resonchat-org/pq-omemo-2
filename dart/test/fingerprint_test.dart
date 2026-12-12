@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
+import 'package:omemo_pq/src/rust/api/error.dart';
 
 void main() {
   setUpAll(OmemoPq.init);
@@ -53,18 +54,7 @@ void main() {
       expect(omemo2HybridFingerprintFor(classical, pqIk), hybridKat);
       expect(omemo2HybridFingerprintFor(classical, null), isNull);
       expect(omemo2HybridFingerprintFor('zz', pqIk), isNull);
-      expect(omemo2DisplayFingerprint(classical, null), classical);
-      expect(omemo2DisplayFingerprint(classical, pqIk), hybridKat);
     });
-  });
-
-  test('prettify groups by 8 from 40 characters on', () {
-    expect(
-      omemo2PrettifyFingerprint('0123456789abcdef0123456789abcdef01234567'),
-      '01234567 89abcdef 01234567 89abcdef 01234567',
-    );
-    expect(omemo2PrettifyFingerprint('short'), 'short');
-    expect(omemo2PrettifyFingerprint(null), '');
   });
 
   group('URI', () {

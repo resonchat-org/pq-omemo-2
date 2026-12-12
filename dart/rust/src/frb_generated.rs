@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -604032731;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 492306203;
 
 // Section: executor
 
@@ -515,89 +515,6 @@ fn wire__crate__api__keys__pq_identity_key_pair_public_impl(
                 let output_ok = crate::api::keys::pq_identity_key_pair_public(api_key_pair)?;
                 std::result::Result::Ok(output_ok)
             })())
-        },
-    )
-}
-fn wire__crate__api__keys__pq_identity_sign_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "pq_identity_sign",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_key_pair = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_message = <Vec<u8>>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
-                    (move || async move {
-                        let output_ok =
-                            crate::api::keys::pq_identity_sign(api_key_pair, api_message).await?;
-                        std::result::Result::Ok(output_ok)
-                    })()
-                    .await,
-                )
-            }
-        },
-    )
-}
-fn wire__crate__api__keys__pq_identity_verify_impl(
-    port_: flutter_rust_bridge::for_generated::MessagePort,
-    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
-    rust_vec_len_: i32,
-    data_len_: i32,
-) {
-    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
-        flutter_rust_bridge::for_generated::TaskInfo {
-            debug_name: "pq_identity_verify",
-            port: Some(port_),
-            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
-        },
-        move || {
-            let message = unsafe {
-                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
-                    ptr_,
-                    rust_vec_len_,
-                    data_len_,
-                )
-            };
-            let mut deserializer =
-                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_public_key = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_message = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_signature = <Vec<u8>>::sse_decode(&mut deserializer);
-            deserializer.end();
-            move |context| async move {
-                transform_result_sse::<_, ()>(
-                    (move || async move {
-                        let output_ok = Ok::<_, ()>(
-                            crate::api::keys::pq_identity_verify(
-                                api_public_key,
-                                api_message,
-                                api_signature,
-                            )
-                            .await,
-                        )?;
-                        std::result::Result::Ok(output_ok)
-                    })()
-                    .await,
-                )
-            }
         },
     )
 }
@@ -1137,18 +1054,6 @@ impl SseDecode for i64 {
     }
 }
 
-impl SseDecode for crate::api::keys::IdentityKeyPairData {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_keyPair = <Vec<u8>>::sse_decode(deserializer);
-        let mut var_publicKey = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::keys::IdentityKeyPairData {
-            key_pair: var_keyPair,
-            public_key: var_publicKey,
-        };
-    }
-}
-
 impl SseDecode for crate::api::keys::KemPreKeyInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1289,12 +1194,10 @@ impl SseDecode for crate::api::session::LocalIdentity {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_identityKeyPair = <Vec<u8>>::sse_decode(deserializer);
-        let mut var_registrationId = <u32>::sse_decode(deserializer);
         let mut var_jid = <String>::sse_decode(deserializer);
         let mut var_deviceId = <u32>::sse_decode(deserializer);
         return crate::api::session::LocalIdentity {
             identity_key_pair: var_identityKeyPair,
-            registration_id: var_registrationId,
             jid: var_jid,
             device_id: var_deviceId,
         };
@@ -1372,23 +1275,9 @@ impl SseDecode for Option<Vec<u8>> {
     }
 }
 
-impl SseDecode for crate::api::keys::PqIdentityKeyPairData {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_keyPair = <Vec<u8>>::sse_decode(deserializer);
-        let mut var_publicKey = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::keys::PqIdentityKeyPairData {
-            key_pair: var_keyPair,
-            public_key: var_publicKey,
-        };
-    }
-}
-
 impl SseDecode for crate::api::session::PreKeyBundleData {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_registrationId = <u32>::sse_decode(deserializer);
-        let mut var_deviceId = <u32>::sse_decode(deserializer);
         let mut var_preKeyId = <Option<u32>>::sse_decode(deserializer);
         let mut var_preKeyPublic = <Option<Vec<u8>>>::sse_decode(deserializer);
         let mut var_signedPreKeyId = <u32>::sse_decode(deserializer);
@@ -1403,8 +1292,6 @@ impl SseDecode for crate::api::session::PreKeyBundleData {
         let mut var_ikSignature = <Vec<u8>>::sse_decode(deserializer);
         let mut var_kemBinding = <Vec<u8>>::sse_decode(deserializer);
         return crate::api::session::PreKeyBundleData {
-            registration_id: var_registrationId,
-            device_id: var_deviceId,
             pre_key_id: var_preKeyId,
             pre_key_public: var_preKeyPublic,
             signed_pre_key_id: var_signedPreKeyId,
@@ -1430,7 +1317,7 @@ impl SseDecode for crate::api::session::PreKeyDecryptInput {
         let mut var_signedPreKey = <Option<Vec<u8>>>::sse_decode(deserializer);
         let mut var_preKey = <Option<Vec<u8>>>::sse_decode(deserializer);
         let mut var_kemPreKey = <Option<Vec<u8>>>::sse_decode(deserializer);
-        let mut var_seenLastResort =
+        let mut var_lastResortUses =
             <Vec<crate::api::session::KemPreKeyUse>>::sse_decode(deserializer);
         return crate::api::session::PreKeyDecryptInput {
             session: var_session,
@@ -1438,7 +1325,7 @@ impl SseDecode for crate::api::session::PreKeyDecryptInput {
             signed_pre_key: var_signedPreKey,
             pre_key: var_preKey,
             kem_pre_key: var_kemPreKey,
-            seen_last_resort: var_seenLastResort,
+            last_resort_uses: var_lastResortUses,
         };
     }
 }
@@ -1449,20 +1336,15 @@ impl SseDecode for crate::api::session::PreKeyDecryptResult {
         let mut var_plaintext = <Vec<u8>>::sse_decode(deserializer);
         let mut var_session = <Vec<u8>>::sse_decode(deserializer);
         let mut var_remoteIdentityKey = <Vec<u8>>::sse_decode(deserializer);
-        let mut var_identityReplaced = <bool>::sse_decode(deserializer);
         let mut var_consumedPreKeyId = <Option<u32>>::sse_decode(deserializer);
-        let mut var_kemUsed = <Option<crate::api::session::KemPreKeyUse>>::sse_decode(deserializer);
-        let mut var_counter = <u32>::sse_decode(deserializer);
-        let mut var_ratchetKey = <Vec<u8>>::sse_decode(deserializer);
+        let mut var_kemPreKeyUse =
+            <Option<crate::api::session::KemPreKeyUse>>::sse_decode(deserializer);
         return crate::api::session::PreKeyDecryptResult {
             plaintext: var_plaintext,
             session: var_session,
             remote_identity_key: var_remoteIdentityKey,
-            identity_replaced: var_identityReplaced,
             consumed_pre_key_id: var_consumedPreKeyId,
-            kem_used: var_kemUsed,
-            counter: var_counter,
-            ratchet_key: var_ratchetKey,
+            kem_pre_key_use: var_kemPreKeyUse,
         };
     }
 }
@@ -1482,25 +1364,17 @@ impl SseDecode for crate::api::keys::PreKeyInfo {
 impl SseDecode for crate::api::session::PreKeyMessageInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_version = <u8>::sse_decode(deserializer);
-        let mut var_registrationId = <u32>::sse_decode(deserializer);
         let mut var_preKeyId = <Option<u32>>::sse_decode(deserializer);
         let mut var_signedPreKeyId = <u32>::sse_decode(deserializer);
         let mut var_kemPreKeyId = <Option<u32>>::sse_decode(deserializer);
         let mut var_baseKey = <Vec<u8>>::sse_decode(deserializer);
         let mut var_identityKey = <Vec<u8>>::sse_decode(deserializer);
-        let mut var_counter = <u32>::sse_decode(deserializer);
-        let mut var_ratchetKey = <Vec<u8>>::sse_decode(deserializer);
         return crate::api::session::PreKeyMessageInfo {
-            version: var_version,
-            registration_id: var_registrationId,
             pre_key_id: var_preKeyId,
             signed_pre_key_id: var_signedPreKeyId,
             kem_pre_key_id: var_kemPreKeyId,
             base_key: var_baseKey,
             identity_key: var_identityKey,
-            counter: var_counter,
-            ratchet_key: var_ratchetKey,
         };
     }
 }
@@ -1548,16 +1422,10 @@ impl SseDecode for crate::api::session::SessionInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_remoteIdentityKey = <Option<Vec<u8>>>::sse_decode(deserializer);
-        let mut var_localIdentityKey = <Option<Vec<u8>>>::sse_decode(deserializer);
-        let mut var_hasCurrentState = <bool>::sse_decode(deserializer);
         let mut var_usable = <bool>::sse_decode(deserializer);
-        let mut var_version = <u32>::sse_decode(deserializer);
         return crate::api::session::SessionInfo {
             remote_identity_key: var_remoteIdentityKey,
-            local_identity_key: var_localIdentityKey,
-            has_current_state: var_hasCurrentState,
             usable: var_usable,
-            version: var_version,
         };
     }
 }
@@ -1641,31 +1509,29 @@ fn pde_ffi_dispatcher_primary_impl(
         8 => {
             wire__crate__api__keys__generate_signed_pre_key_impl(port, ptr, rust_vec_len, data_len)
         }
-        14 => wire__crate__api__keys__pq_identity_sign_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__keys__pq_identity_verify_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__session__session_decrypt_prekey_impl(
+        15 => wire__crate__api__session__session_decrypt_prekey_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        18 => wire__crate__api__session__session_decrypt_signal_impl(
+        16 => wire__crate__api__session__session_decrypt_signal_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        19 => wire__crate__api__session__session_encrypt_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__session__session_process_bundle_impl(
+        17 => wire__crate__api__session__session_encrypt_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__session__session_process_bundle_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        22 => wire__crate__api__auth__sign_bundle_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__auth__sign_kex_auth_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__auth__verify_bundle_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__auth__verify_kex_auth_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__auth__sign_bundle_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__auth__sign_kex_auth_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__auth__verify_bundle_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__auth__verify_kex_auth_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1686,9 +1552,9 @@ fn pde_ffi_dispatcher_sync_impl(
         11 => wire__crate__api__keys__kem_pre_key_info_impl(ptr, rust_vec_len, data_len),
         12 => wire__crate__api__session__parse_prekey_message_impl(ptr, rust_vec_len, data_len),
         13 => wire__crate__api__keys__pq_identity_key_pair_public_impl(ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__keys__pre_key_info_impl(ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__session__session_info_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__keys__signed_pre_key_info_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__keys__pre_key_info_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__session__session_info_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__keys__signed_pre_key_info_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1735,27 +1601,6 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::session::EncryptResult>
     for crate::api::session::EncryptResult
 {
     fn into_into_dart(self) -> crate::api::session::EncryptResult {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::keys::IdentityKeyPairData {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.key_pair.into_into_dart().into_dart(),
-            self.public_key.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::keys::IdentityKeyPairData
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::keys::IdentityKeyPairData>
-    for crate::api::keys::IdentityKeyPairData
-{
-    fn into_into_dart(self) -> crate::api::keys::IdentityKeyPairData {
         self
     }
 }
@@ -1849,7 +1694,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::LocalIdentity {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.identity_key_pair.into_into_dart().into_dart(),
-            self.registration_id.into_into_dart().into_dart(),
             self.jid.into_into_dart().into_dart(),
             self.device_id.into_into_dart().into_dart(),
         ]
@@ -1922,32 +1766,9 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::error::OmemoPqErrorKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::keys::PqIdentityKeyPairData {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.key_pair.into_into_dart().into_dart(),
-            self.public_key.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::keys::PqIdentityKeyPairData
-{
-}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::keys::PqIdentityKeyPairData>
-    for crate::api::keys::PqIdentityKeyPairData
-{
-    fn into_into_dart(self) -> crate::api::keys::PqIdentityKeyPairData {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::session::PreKeyBundleData {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.registration_id.into_into_dart().into_dart(),
-            self.device_id.into_into_dart().into_dart(),
             self.pre_key_id.into_into_dart().into_dart(),
             self.pre_key_public.into_into_dart().into_dart(),
             self.signed_pre_key_id.into_into_dart().into_dart(),
@@ -1985,7 +1806,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::PreKeyDecryptInput {
             self.signed_pre_key.into_into_dart().into_dart(),
             self.pre_key.into_into_dart().into_dart(),
             self.kem_pre_key.into_into_dart().into_dart(),
-            self.seen_last_resort.into_into_dart().into_dart(),
+            self.last_resort_uses.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2008,11 +1829,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::PreKeyDecryptResult 
             self.plaintext.into_into_dart().into_dart(),
             self.session.into_into_dart().into_dart(),
             self.remote_identity_key.into_into_dart().into_dart(),
-            self.identity_replaced.into_into_dart().into_dart(),
             self.consumed_pre_key_id.into_into_dart().into_dart(),
-            self.kem_used.into_into_dart().into_dart(),
-            self.counter.into_into_dart().into_dart(),
-            self.ratchet_key.into_into_dart().into_dart(),
+            self.kem_pre_key_use.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2050,15 +1868,11 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::keys::PreKeyInfo>
 impl flutter_rust_bridge::IntoDart for crate::api::session::PreKeyMessageInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.version.into_into_dart().into_dart(),
-            self.registration_id.into_into_dart().into_dart(),
             self.pre_key_id.into_into_dart().into_dart(),
             self.signed_pre_key_id.into_into_dart().into_dart(),
             self.kem_pre_key_id.into_into_dart().into_dart(),
             self.base_key.into_into_dart().into_dart(),
             self.identity_key.into_into_dart().into_dart(),
-            self.counter.into_into_dart().into_dart(),
-            self.ratchet_key.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2100,10 +1914,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::session::SessionInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.remote_identity_key.into_into_dart().into_dart(),
-            self.local_identity_key.into_into_dart().into_dart(),
-            self.has_current_state.into_into_dart().into_dart(),
             self.usable.into_into_dart().into_dart(),
-            self.version.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2212,14 +2023,6 @@ impl SseEncode for i64 {
     }
 }
 
-impl SseEncode for crate::api::keys::IdentityKeyPairData {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Vec<u8>>::sse_encode(self.key_pair, serializer);
-        <Vec<u8>>::sse_encode(self.public_key, serializer);
-    }
-}
-
 impl SseEncode for crate::api::keys::KemPreKeyInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2320,7 +2123,6 @@ impl SseEncode for crate::api::session::LocalIdentity {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.identity_key_pair, serializer);
-        <u32>::sse_encode(self.registration_id, serializer);
         <String>::sse_encode(self.jid, serializer);
         <u32>::sse_encode(self.device_id, serializer);
     }
@@ -2392,19 +2194,9 @@ impl SseEncode for Option<Vec<u8>> {
     }
 }
 
-impl SseEncode for crate::api::keys::PqIdentityKeyPairData {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <Vec<u8>>::sse_encode(self.key_pair, serializer);
-        <Vec<u8>>::sse_encode(self.public_key, serializer);
-    }
-}
-
 impl SseEncode for crate::api::session::PreKeyBundleData {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <u32>::sse_encode(self.registration_id, serializer);
-        <u32>::sse_encode(self.device_id, serializer);
         <Option<u32>>::sse_encode(self.pre_key_id, serializer);
         <Option<Vec<u8>>>::sse_encode(self.pre_key_public, serializer);
         <u32>::sse_encode(self.signed_pre_key_id, serializer);
@@ -2429,7 +2221,7 @@ impl SseEncode for crate::api::session::PreKeyDecryptInput {
         <Option<Vec<u8>>>::sse_encode(self.signed_pre_key, serializer);
         <Option<Vec<u8>>>::sse_encode(self.pre_key, serializer);
         <Option<Vec<u8>>>::sse_encode(self.kem_pre_key, serializer);
-        <Vec<crate::api::session::KemPreKeyUse>>::sse_encode(self.seen_last_resort, serializer);
+        <Vec<crate::api::session::KemPreKeyUse>>::sse_encode(self.last_resort_uses, serializer);
     }
 }
 
@@ -2439,11 +2231,8 @@ impl SseEncode for crate::api::session::PreKeyDecryptResult {
         <Vec<u8>>::sse_encode(self.plaintext, serializer);
         <Vec<u8>>::sse_encode(self.session, serializer);
         <Vec<u8>>::sse_encode(self.remote_identity_key, serializer);
-        <bool>::sse_encode(self.identity_replaced, serializer);
         <Option<u32>>::sse_encode(self.consumed_pre_key_id, serializer);
-        <Option<crate::api::session::KemPreKeyUse>>::sse_encode(self.kem_used, serializer);
-        <u32>::sse_encode(self.counter, serializer);
-        <Vec<u8>>::sse_encode(self.ratchet_key, serializer);
+        <Option<crate::api::session::KemPreKeyUse>>::sse_encode(self.kem_pre_key_use, serializer);
     }
 }
 
@@ -2458,15 +2247,11 @@ impl SseEncode for crate::api::keys::PreKeyInfo {
 impl SseEncode for crate::api::session::PreKeyMessageInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <u8>::sse_encode(self.version, serializer);
-        <u32>::sse_encode(self.registration_id, serializer);
         <Option<u32>>::sse_encode(self.pre_key_id, serializer);
         <u32>::sse_encode(self.signed_pre_key_id, serializer);
         <Option<u32>>::sse_encode(self.kem_pre_key_id, serializer);
         <Vec<u8>>::sse_encode(self.base_key, serializer);
         <Vec<u8>>::sse_encode(self.identity_key, serializer);
-        <u32>::sse_encode(self.counter, serializer);
-        <Vec<u8>>::sse_encode(self.ratchet_key, serializer);
     }
 }
 
@@ -2506,10 +2291,7 @@ impl SseEncode for crate::api::session::SessionInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<Vec<u8>>>::sse_encode(self.remote_identity_key, serializer);
-        <Option<Vec<u8>>>::sse_encode(self.local_identity_key, serializer);
-        <bool>::sse_encode(self.has_current_state, serializer);
         <bool>::sse_encode(self.usable, serializer);
-        <u32>::sse_encode(self.version, serializer);
     }
 }
 

@@ -62,9 +62,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
-  IdentityKeyPairData dco_decode_identity_key_pair_data(dynamic raw);
-
-  @protected
   KemPreKeyInfo dco_decode_kem_pre_key_info(dynamic raw);
 
   @protected
@@ -116,9 +113,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
-
-  @protected
-  PqIdentityKeyPairData dco_decode_pq_identity_key_pair_data(dynamic raw);
 
   @protected
   PreKeyBundleData dco_decode_pre_key_bundle_data(dynamic raw);
@@ -216,11 +210,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
-  IdentityKeyPairData sse_decode_identity_key_pair_data(
-    SseDeserializer deserializer,
-  );
-
-  @protected
   KemPreKeyInfo sse_decode_kem_pre_key_info(SseDeserializer deserializer);
 
   @protected
@@ -282,11 +271,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
-
-  @protected
-  PqIdentityKeyPairData sse_decode_pq_identity_key_pair_data(
-    SseDeserializer deserializer,
-  );
 
   @protected
   PreKeyBundleData sse_decode_pre_key_bundle_data(SseDeserializer deserializer);
@@ -401,12 +385,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
-  void sse_encode_identity_key_pair_data(
-    IdentityKeyPairData self,
-    SseSerializer serializer,
-  );
-
-  @protected
   void sse_encode_kem_pre_key_info(
     KemPreKeyInfo self,
     SseSerializer serializer,
@@ -487,12 +465,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
     Uint8List? self,
-    SseSerializer serializer,
-  );
-
-  @protected
-  void sse_encode_pq_identity_key_pair_data(
-    PqIdentityKeyPairData self,
     SseSerializer serializer,
   );
 

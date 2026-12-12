@@ -95,13 +95,29 @@ void main(List<String> args) async {
 }
 
 void _addSourceDependencies(BuildOutputBuilder output, Uri root, Uri crateDir) {
-  output.dependencies
-    ..add(crateDir.resolve('Cargo.toml'))
-    ..add(crateDir.resolve('Cargo.lock'))
-    ..add(crateDir.resolve('src/'))
-    ..add(root.resolve('../rust/protocol/src/'))
-    ..add(root.resolve('../rust/crypto/src/'))
-    ..add(root.resolve('../rust/core/src/'));
+  final workspace = root.resolve('../');
+  output.dependencies.addAll([
+    workspace.resolve('Cargo.toml'),
+    workspace.resolve('rust-toolchain'),
+    crateDir.resolve('.cargo/config.toml'),
+    crateDir.resolve('Cargo.lock'),
+    workspace.resolve('rust/protocol/build.rs'),
+  ]);
+  for (final crate in [
+    crateDir,
+    for (final name in ['protocol', 'crypto', 'core', 'debug'])
+      workspace.resolve('rust/$name/'),
+  ]) {
+    final source = crate.resolve('src/');
+    output.dependencies
+      ..add(crate.resolve('Cargo.toml'))
+      ..add(source)
+      ..addAll(
+        Directory.fromUri(source)
+            .listSync(recursive: true, followLinks: false)
+            .map((entry) => entry.uri),
+      );
+  }
 }
 
 Map<String, String> _cargoEnv() => {

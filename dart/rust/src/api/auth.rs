@@ -13,7 +13,7 @@ use libsignal_protocol::{
 };
 
 use super::error::{OmemoPqError, OmemoPqResult};
-use super::keys::{ec_public_key, identity_key, identity_key_pair};
+use super::keys::{ec_public_key, identity_key, identity_key_pair, sign_xeddsa};
 
 pub struct KemPreKeyPublic {
     pub id: u32,
@@ -44,11 +44,7 @@ fn sign_both(
     let mut csprng = rand::rng();
     Ok(DualSignature {
         pq_signature: pq.sign(transcript, &mut csprng)?.serialize().into_vec(),
-        ik_signature: identity
-            .private_key()
-            .calculate_signature(transcript, &mut csprng)
-            .map_err(OmemoPqError::signal)?
-            .into_vec(),
+        ik_signature: sign_xeddsa(identity, transcript)?.into_vec(),
     })
 }
 
@@ -184,7 +180,7 @@ mod tests {
     use super::*;
     use crate::api::keys::{
         generate_identity_key_pair, generate_kem_pre_keys, generate_pq_identity_key_pair,
-        generate_signed_pre_key,
+        generate_signed_pre_key, identity_key_pair_public, pq_identity_key_pair_public,
     };
 
     fn flip(mut v: Vec<u8>, i: usize) -> Vec<u8> {
@@ -195,7 +191,7 @@ mod tests {
     #[test]
     fn kem_binding_depends_on_every_key_and_the_order() {
         futures::executor::block_on(async {
-            let ikp = generate_identity_key_pair().await.key_pair;
+            let ikp = generate_identity_key_pair().await;
             let kem = generate_kem_pre_keys(1, 3, 0, ikp).await.unwrap();
             let one_time = |order: &[usize]| {
                 order
@@ -225,13 +221,13 @@ mod tests {
         futures::executor::block_on(async {
             let ikp = generate_identity_key_pair().await;
             let pq = generate_pq_identity_key_pair().await;
-            let (spk, _) = generate_signed_pre_key(4, 0, ikp.key_pair.clone())
-                .await
-                .unwrap();
+            let identity_key = identity_key_pair_public(ikp.clone()).unwrap();
+            let pq_identity_key = pq_identity_key_pair_public(pq.clone()).unwrap();
+            let (spk, _) = generate_signed_pre_key(4, 0, ikp.clone()).await.unwrap();
             let binding = vec![5u8; PQ_KEM_BINDING_LEN];
             let sig = sign_bundle(
-                ikp.key_pair.clone(),
-                pq.key_pair.clone(),
+                ikp.clone(),
+                pq.clone(),
                 4,
                 spk.public_key.clone(),
                 binding.clone(),
@@ -253,7 +249,7 @@ mod tests {
                 pq_signature: sig.pq_signature.clone(),
                 ik_signature: sig.ik_signature.clone(),
             };
-            let (ik, pk, sp) = (&ikp.public_key, &pq.public_key, &spk.public_key);
+            let (ik, pk, sp) = (&identity_key, &pq_identity_key, &spk.public_key);
             assert!(verify(ik, pk, s(), 4, sp, &binding).await);
             // The raw 32-byte key form verifies the same.
             assert!(verify(&ik[1..], pk, s(), 4, &sp[1..], &binding).await);
@@ -261,8 +257,8 @@ mod tests {
             assert!(!verify(ik, pk, s(), 4, sp, &flip(binding.clone(), 0)).await);
             assert!(!verify(ik, pk, s(), 4, &flip(sp.clone(), 3), &binding).await);
             assert!(!verify(ik, &flip(pk.clone(), 7), s(), 4, sp, &binding).await);
-            let other = generate_identity_key_pair().await;
-            assert!(!verify(&other.public_key, pk, s(), 4, sp, &binding).await);
+            let other = identity_key_pair_public(generate_identity_key_pair().await).unwrap();
+            assert!(!verify(&other, pk, s(), 4, sp, &binding).await);
             let mut bad = s();
             bad.ik_signature = flip(bad.ik_signature, 0);
             assert!(!verify(ik, pk, bad, 4, sp, &binding).await);
@@ -270,7 +266,7 @@ mod tests {
             bad.pq_signature = flip(bad.pq_signature, 0);
             assert!(!verify(ik, pk, bad, 4, sp, &binding).await);
             assert!(
-                sign_bundle(ikp.key_pair, pq.key_pair, 4, spk.public_key, vec![0; 3])
+                sign_bundle(ikp, pq, 4, spk.public_key, vec![0; 3])
                     .await
                     .is_err()
             );
@@ -282,6 +278,8 @@ mod tests {
         futures::executor::block_on(async {
             let ikp = generate_identity_key_pair().await;
             let pq = generate_pq_identity_key_pair().await;
+            let identity_key = identity_key_pair_public(ikp.clone()).unwrap();
+            let pq_identity_key = pq_identity_key_pair_public(pq.clone()).unwrap();
             let keys = || {
                 vec![
                     KexAuthKey {
@@ -296,21 +294,15 @@ mod tests {
                     },
                 ]
             };
-            let sig = sign_kex_auth(
-                "alice@example.com".into(),
-                1,
-                ikp.key_pair.clone(),
-                pq.key_pair.clone(),
-                keys(),
-            )
-            .await
-            .unwrap();
+            let sig = sign_kex_auth("alice@example.com".into(), 1, ikp, pq, keys())
+                .await
+                .unwrap();
             let check = |jid: &str, sid: u32, keys: Vec<KexAuthKey>| {
                 verify_kex_auth(
                     jid.into(),
                     sid,
-                    ikp.public_key.clone(),
-                    pq.public_key.clone(),
+                    identity_key.clone(),
+                    pq_identity_key.clone(),
                     DualSignature {
                         pq_signature: sig.pq_signature.clone(),
                         ik_signature: sig.ik_signature.clone(),

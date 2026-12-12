@@ -2,7 +2,7 @@
 name = "omemo_pq_frb"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 description = "Flutter Rust Bridge bindings of omemo_pq (monocles PQ-OMEMO2) over the pq-omemo-2 libsignal fork"
 license = "AGPL-3.0-only"
 publish = false
@@ -16,8 +16,6 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 # `workspace = true` dependencies against the pq-omemo-2 root.
 [workspace]
 
-# Everything here is already in the protocol crate's dependency tree; keep it
-# that way so the binding adds no crates of its own.
 [dependencies]
 flutter_rust_bridge = "=2.13.0"
 libsignal-protocol = { path = "../../rust/protocol", features = ["mlkem1024"] }
@@ -30,11 +28,8 @@ sha3 = "0.10"
 subtle = "2.6"
 zeroize = "1.8.2"
 
-# Not new crates either: both getrandom versions are already in the graph. In
-# the browser each needs its `wasm_js` backend switched on by feature, or the
-# wasm32 build fails inside getrandom. Cargo unions features per version, so
-# naming them here enables the backend for every crate that reaches them. 0.3
-# also needs the `getrandom_backend` cfg from .cargo/config.toml.
+# Transitive dependencies use both versions of getrandom. Enable the browser
+# backend for each. Version 0.3 also needs the cfg in .cargo/config.toml.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { version = "0.3", features = ["wasm_js"] }
 getrandom_04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }

@@ -12,6 +12,7 @@ import 'package:xml/xml.dart';
 import 'package:omemo_pq/src/base64.dart';
 import 'package:omemo_pq/src/constants.dart';
 import 'package:omemo_pq/src/jid.dart';
+import 'package:omemo_pq/src/wire_id.dart';
 import 'package:omemo_pq/src/xml_writer.dart';
 
 /// One wrapped message key (`<key rid kex>`).
@@ -56,9 +57,7 @@ class Omemo2EncryptedMessage {
     this.payload,
     this.commit,
     this.pqAuth,
-    List<Omemo2KexEntry>? receivedKexEntries,
-  }) : keysByJid = keysByJid ?? {},
-       receivedKexEntries = receivedKexEntries ?? const [];
+  }) : keysByJid = keysByJid ?? {};
 
   /// Sender device id.
   final int sid;
@@ -70,22 +69,23 @@ class Omemo2EncryptedMessage {
   final Uint8List? commit;
   Omemo2PqAuth? pqAuth;
 
-  /// Every `<key kex="true">` of a parsed header exactly as written
-  /// (no normalisation, no merging, no cap). Empty on outgoing messages.
-  final List<Omemo2KexEntry> receivedKexEntries;
+  List<Omemo2KexEntry>? _receivedKexEntries;
 
   bool get hasPayload => payload != null;
 
-  /// Kex entries of an outgoing message, with the JID as [toXml] writes it.
-  List<Omemo2KexEntry> kexEntries() => [
-    for (final e in keysByJid.entries)
-      for (final k in e.value)
-        if (k.kex) Omemo2KexEntry(e.key, k.rid, k.data),
-  ];
+  /// Keys covered by the transcript, including entries beyond the receive cap.
+  List<Omemo2KexEntry> kexEntries() =>
+      _receivedKexEntries ??
+      [
+        for (final e in keysByJid.entries)
+          for (final k in e.value)
+            if (k.kex) Omemo2KexEntry(e.key, k.rid, k.data),
+      ];
 
   /// Add a wrapped key for [jid]; invalidates any `<pq-auth>`.
   void addKey(String jid, Omemo2Key key) {
     keysByJid.putIfAbsent(omemo2BareJid(jid), () => []).add(key);
+    _receivedKexEntries = null;
     pqAuth = null;
   }
 
@@ -141,10 +141,15 @@ class Omemo2EncryptedMessage {
   /// `XmppOmemo2Message.fromElement`: null when the header or a positive
   /// `sid` is missing, or payload/commit are not base64.
   static Omemo2EncryptedMessage? fromXml(XmlElement encrypted) {
+    if (encrypted.name.local != 'encrypted' ||
+        (encrypted.namespaceUri != null &&
+            encrypted.namespaceUri != omemo2Xmlns)) {
+      return null;
+    }
     final header = omemo2FindChild(encrypted, 'header');
     if (header == null) return null;
-    final sid = int.tryParse(header.getAttribute('sid') ?? '');
-    if (sid == null || sid <= 0) return null;
+    final sid = parseDeviceId(header.getAttribute('sid'));
+    if (sid == null) return null;
 
     final keysByJid = <String, List<Omemo2Key>>{};
     final kexEntries = <Omemo2KexEntry>[];
@@ -152,21 +157,22 @@ class Omemo2EncryptedMessage {
       if (keysEl.name.qualified != 'keys') continue;
       final jidAttr = keysEl.getAttribute('jid');
       if (jidAttr == null) continue;
-      _recordKexEntries(keysEl, jidAttr, kexEntries);
-      if (jidAttr.isEmpty) continue;
-      final jid = omemo2BareJid(jidAttr);
+      final slash = jidAttr.indexOf('/');
+      final bare = slash < 0 ? jidAttr : jidAttr.substring(0, slash);
       final keys = <Omemo2Key>[];
       for (final keyEl in keysEl.childElements) {
         if (keyEl.name.qualified != 'key') continue;
-        if (keys.length >= omemo2MaxKeysPerBlock) break;
-        final rid = int.tryParse(keyEl.getAttribute('rid') ?? '');
+        final kex = keyEl.getAttribute('kex') == 'true';
+        final keep = jidAttr.isNotEmpty && keys.length < omemo2MaxKeysPerBlock;
+        if (!kex && !keep) continue;
+        final rid = parseDeviceId(keyEl.getAttribute('rid'));
         if (rid == null) continue;
         final data = omemo2B64DecodeOrNull(keyEl.innerText.trim());
         if (data == null) continue;
-        final kex = keyEl.getAttribute('kex')?.toLowerCase() == 'true';
-        keys.add(Omemo2Key(rid: rid, data: data, kex: kex));
+        if (kex) kexEntries.add(Omemo2KexEntry(bare, rid, data));
+        if (keep) keys.add(Omemo2Key(rid: rid, data: data, kex: kex));
       }
-      if (keys.isNotEmpty) keysByJid[jid] = keys;
+      if (keys.isNotEmpty) keysByJid[omemo2BareJid(jidAttr)] = keys;
     }
 
     Uint8List? payload;
@@ -188,28 +194,7 @@ class Omemo2EncryptedMessage {
       payload: payload,
       commit: commit,
       pqAuth: _parsePqAuth(omemo2FindChild(header, 'pq-auth')),
-      receivedKexEntries: kexEntries,
-    );
-  }
-
-  static void _recordKexEntries(
-    XmlElement keysEl,
-    String jidAttr,
-    List<Omemo2KexEntry> out,
-  ) {
-    final slash = jidAttr.indexOf('/');
-    final bare = slash < 0 ? jidAttr : jidAttr.substring(0, slash);
-    for (final keyEl in keysEl.childElements) {
-      if (keyEl.name.qualified != 'key' ||
-          keyEl.getAttribute('kex') != 'true') {
-        continue;
-      }
-      final rid = int.tryParse(keyEl.getAttribute('rid') ?? '');
-      if (rid == null) continue;
-      final data = omemo2B64DecodeOrNull(keyEl.innerText.trim());
-      if (data == null) continue;
-      out.add(Omemo2KexEntry(bare, rid, data));
-    }
+    ).._receivedKexEntries = kexEntries;
   }
 }
 

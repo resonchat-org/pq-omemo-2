@@ -7,38 +7,21 @@ import '../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `checked_ids`, `ec_public_key`, `identity_data`, `identity_key_pair`, `identity_key`, `timestamp`, `xeddsa`
+// These functions are ignored because they are not marked as `pub`: `checked_ids`, `ec_public_key`, `identity_key_pair`, `identity_key`, `sign_xeddsa`, `timestamp`
 
-Future<IdentityKeyPairData> generateIdentityKeyPair() =>
+/// Generate a serialized libsignal identity key pair.
+Future<Uint8List> generateIdentityKeyPair() =>
     RustLib.instance.api.crateApiKeysGenerateIdentityKeyPair();
 
 Uint8List identityKeyPairPublic({required List<int> keyPair}) =>
     RustLib.instance.api.crateApiKeysIdentityKeyPairPublic(keyPair: keyPair);
 
-Future<PqIdentityKeyPairData> generatePqIdentityKeyPair() =>
+/// Generate a serialized ML-DSA-87 identity key pair (FIPS 204 sk ‖ vk).
+Future<Uint8List> generatePqIdentityKeyPair() =>
     RustLib.instance.api.crateApiKeysGeneratePqIdentityKeyPair();
 
 Uint8List pqIdentityKeyPairPublic({required List<int> keyPair}) =>
     RustLib.instance.api.crateApiKeysPqIdentityKeyPairPublic(keyPair: keyPair);
-
-/// ML-DSA-87 signature under the FIPS 204 context `monocles:omemo2:pqid:v1`.
-Future<Uint8List> pqIdentitySign({
-  required List<int> keyPair,
-  required List<int> message,
-}) => RustLib.instance.api.crateApiKeysPqIdentitySign(
-  keyPair: keyPair,
-  message: message,
-);
-
-Future<bool> pqIdentityVerify({
-  required List<int> publicKey,
-  required List<int> message,
-  required List<int> signature,
-}) => RustLib.instance.api.crateApiKeysPqIdentityVerify(
-  publicKey: publicKey,
-  message: message,
-  signature: signature,
-);
 
 /// One-time EC pre-keys with consecutive ids `start_id ..< start_id + count`.
 Future<List<(PreKeyInfo, Uint8List)>> generatePreKeys({
@@ -85,27 +68,6 @@ Future<List<(KemPreKeyInfo, Uint8List)>> generateKemPreKeys({
 KemPreKeyInfo kemPreKeyInfo({required List<int> record}) =>
     RustLib.instance.api.crateApiKeysKemPreKeyInfo(record: record);
 
-class IdentityKeyPairData {
-  /// libsignal `IdentityKeyPair` serialization (keep secret).
-  final Uint8List keyPair;
-
-  /// `IdentityKey.serialize()`: 33 bytes, `05` prefix.
-  final Uint8List publicKey;
-
-  const IdentityKeyPairData({required this.keyPair, required this.publicKey});
-
-  @override
-  int get hashCode => keyPair.hashCode ^ publicKey.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is IdentityKeyPairData &&
-          runtimeType == other.runtimeType &&
-          keyPair == other.keyPair &&
-          publicKey == other.publicKey;
-}
-
 class KemPreKeyInfo {
   final int id;
   final PlatformInt64 timestampMs;
@@ -139,27 +101,6 @@ class KemPreKeyInfo {
           timestampMs == other.timestampMs &&
           publicKey == other.publicKey &&
           signature == other.signature;
-}
-
-class PqIdentityKeyPairData {
-  /// FIPS 204 `sk ‖ vk` (keep secret).
-  final Uint8List keyPair;
-
-  /// ML-DSA-87 verification key, 2592 bytes.
-  final Uint8List publicKey;
-
-  const PqIdentityKeyPairData({required this.keyPair, required this.publicKey});
-
-  @override
-  int get hashCode => keyPair.hashCode ^ publicKey.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is PqIdentityKeyPairData &&
-          runtimeType == other.runtimeType &&
-          keyPair == other.keyPair &&
-          publicKey == other.publicKey;
 }
 
 class PreKeyInfo {

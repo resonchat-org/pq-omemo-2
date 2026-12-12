@@ -10,25 +10,11 @@
 use flutter_rust_bridge::frb;
 use libsignal_protocol::{
     GenericSignedPreKey, IdentityKey, IdentityKeyPair, KeyPair, KyberPreKeyId, KyberPreKeyRecord,
-    PqIdentityKey, PqIdentityKeyPair, PqSignature, PreKeyId, PreKeyRecord, PublicKey,
-    SignedPreKeyId, SignedPreKeyRecord, Timestamp, kem,
+    PqIdentityKeyPair, PreKeyId, PreKeyRecord, PublicKey, SignedPreKeyId, SignedPreKeyRecord,
+    Timestamp, kem,
 };
 
 use super::error::{OmemoPqError, OmemoPqResult};
-
-pub struct IdentityKeyPairData {
-    /// libsignal `IdentityKeyPair` serialization (keep secret).
-    pub key_pair: Vec<u8>,
-    /// `IdentityKey.serialize()`: 33 bytes, `05` prefix.
-    pub public_key: Vec<u8>,
-}
-
-pub struct PqIdentityKeyPairData {
-    /// FIPS 204 `sk ‖ vk` (keep secret).
-    pub key_pair: Vec<u8>,
-    /// ML-DSA-87 verification key, 2592 bytes.
-    pub public_key: Vec<u8>,
-}
 
 pub struct PreKeyInfo {
     pub id: u32,
@@ -78,14 +64,7 @@ fn timestamp(ms: i64) -> Timestamp {
     Timestamp::from_epoch_millis(ms.max(0) as u64)
 }
 
-fn identity_data(pair: &IdentityKeyPair) -> IdentityKeyPairData {
-    IdentityKeyPairData {
-        key_pair: pair.serialize().into_vec(),
-        public_key: pair.identity_key().serialize().into_vec(),
-    }
-}
-
-fn xeddsa(identity: &IdentityKeyPair, message: &[u8]) -> OmemoPqResult<Box<[u8]>> {
+pub(super) fn sign_xeddsa(identity: &IdentityKeyPair, message: &[u8]) -> OmemoPqResult<Box<[u8]>> {
     identity
         .private_key()
         .calculate_signature(message, &mut rand::rng())
@@ -94,8 +73,11 @@ fn xeddsa(identity: &IdentityKeyPair, message: &[u8]) -> OmemoPqResult<Box<[u8]>
 
 // ------------------------------------------------------------------ identities
 
-pub async fn generate_identity_key_pair() -> IdentityKeyPairData {
-    identity_data(&IdentityKeyPair::generate(&mut rand::rng()))
+/// Generate a serialized libsignal identity key pair.
+pub async fn generate_identity_key_pair() -> Vec<u8> {
+    IdentityKeyPair::generate(&mut rand::rng())
+        .serialize()
+        .into_vec()
 }
 
 #[frb(sync)]
@@ -106,12 +88,11 @@ pub fn identity_key_pair_public(key_pair: Vec<u8>) -> OmemoPqResult<Vec<u8>> {
         .into_vec())
 }
 
-pub async fn generate_pq_identity_key_pair() -> PqIdentityKeyPairData {
-    let pair = PqIdentityKeyPair::generate(&mut rand::rng());
-    PqIdentityKeyPairData {
-        key_pair: pair.serialize().into_vec(),
-        public_key: pair.public_key().serialize().into_vec(),
-    }
+/// Generate a serialized ML-DSA-87 identity key pair (FIPS 204 sk ‖ vk).
+pub async fn generate_pq_identity_key_pair() -> Vec<u8> {
+    PqIdentityKeyPair::generate(&mut rand::rng())
+        .serialize()
+        .into_vec()
 }
 
 #[frb(sync)]
@@ -122,33 +103,15 @@ pub fn pq_identity_key_pair_public(key_pair: Vec<u8>) -> OmemoPqResult<Vec<u8>> 
         .into_vec())
 }
 
-/// ML-DSA-87 signature under the FIPS 204 context `monocles:omemo2:pqid:v1`.
-pub async fn pq_identity_sign(key_pair: Vec<u8>, message: Vec<u8>) -> OmemoPqResult<Vec<u8>> {
-    let pair = PqIdentityKeyPair::deserialize(&key_pair)?;
-    Ok(pair
-        .sign(&message, &mut rand::rng())?
-        .serialize()
-        .into_vec())
-}
-
-pub async fn pq_identity_verify(public_key: Vec<u8>, message: Vec<u8>, signature: Vec<u8>) -> bool {
-    let (Ok(key), Ok(sig)) = (
-        PqIdentityKey::deserialize(&public_key),
-        PqSignature::deserialize(&signature),
-    ) else {
-        return false;
-    };
-    key.verify(&message, &sig)
-}
-
 // -------------------------------------------------------------------- pre-keys
 
-fn checked_ids(start_id: u32, count: u32) -> OmemoPqResult<std::ops::Range<u32>> {
-    let end = start_id
-        .checked_add(count)
-        .filter(|_| start_id > 0)
-        .ok_or_else(|| OmemoPqError::invalid_argument("pre-key id range out of bounds"))?;
-    Ok(start_id..end)
+fn checked_ids(start_id: u32, count: u32) -> OmemoPqResult<impl Iterator<Item = u32>> {
+    if start_id == 0 || start_id.checked_add(count.saturating_sub(1)).is_none() {
+        return Err(OmemoPqError::invalid_argument(
+            "pre-key id range out of bounds",
+        ));
+    }
+    Ok((0..count).map(move |offset| start_id + offset))
 }
 
 /// One-time EC pre-keys with consecutive ids `start_id ..< start_id + count`.
@@ -189,7 +152,7 @@ pub async fn generate_signed_pre_key(
     let identity = self::identity_key_pair(&identity_key_pair)?;
     let pair = KeyPair::generate(&mut rand::rng());
     let public_key = pair.public_key.serialize();
-    let signature = xeddsa(&identity, &public_key)?;
+    let signature = sign_xeddsa(&identity, &public_key)?;
     let record = SignedPreKeyRecord::new(
         SignedPreKeyId::from(id),
         timestamp(timestamp_ms),
@@ -232,7 +195,7 @@ pub async fn generate_kem_pre_keys(
         .map(|id| {
             let pair = kem::KeyPair::generate(kem::KeyType::MLKEM1024, &mut csprng);
             let public_key = pair.public_key.serialize();
-            let signature = xeddsa(&identity, &public_key)?;
+            let signature = sign_xeddsa(&identity, &public_key)?;
             let record = KyberPreKeyRecord::new(
                 KyberPreKeyId::from(id),
                 timestamp(timestamp_ms),
@@ -281,10 +244,10 @@ mod tests {
                 let parsed = pre_key_info(record.clone()).unwrap();
                 assert_eq!((parsed.id, &parsed.public_key), (info.id, &info.public_key));
             }
-            let kem = generate_kem_pre_keys(1, 2, 1234, ikp.key_pair.clone())
+            let kem = generate_kem_pre_keys(1, 2, 1234, ikp.clone())
                 .await
                 .unwrap();
-            let identity = ec_public_key(&ikp.public_key).unwrap();
+            let identity = ec_public_key(&identity_key_pair_public(ikp.clone()).unwrap()).unwrap();
             for (info, record) in &kem {
                 let parsed = kem_pre_key_info(record.clone()).unwrap();
                 assert_eq!(parsed.public_key, info.public_key);
@@ -294,7 +257,7 @@ mod tests {
                 assert_eq!(info.public_key[0], 0x0A);
                 assert!(identity.verify_signature(&info.public_key, &info.signature));
             }
-            let (spk, record) = generate_signed_pre_key(3, 99, ikp.key_pair).await.unwrap();
+            let (spk, record) = generate_signed_pre_key(3, 99, ikp).await.unwrap();
             let parsed = signed_pre_key_info(record).unwrap();
             assert_eq!((parsed.id, parsed.timestamp_ms), (3, 99));
             assert!(identity.verify_signature(&spk.public_key, &spk.signature));
@@ -306,6 +269,10 @@ mod tests {
         futures::executor::block_on(async {
             assert!(generate_pre_keys(0, 1).await.is_err());
             assert!(generate_pre_keys(u32::MAX, 2).await.is_err());
+            assert_eq!(
+                generate_pre_keys(u32::MAX, 1).await.unwrap()[0].0.id,
+                u32::MAX
+            );
             assert!(generate_pre_keys(5, 0).await.unwrap().is_empty());
         })
     }
@@ -314,28 +281,14 @@ mod tests {
     fn identity_pairs_expose_their_public_halves() {
         futures::executor::block_on(async {
             let ikp = generate_identity_key_pair().await;
-            assert_eq!(
-                identity_key_pair_public(ikp.key_pair).unwrap(),
-                ikp.public_key
-            );
+            let public = identity_key_pair_public(ikp).unwrap();
+            assert_eq!(public.len(), 33);
+            assert_eq!(public[0], 0x05);
             let pq = generate_pq_identity_key_pair().await;
-            assert_eq!(pq.public_key.len(), PQ_IDENTITY_PUBLIC_KEY_LEN);
             assert_eq!(
-                pq_identity_key_pair_public(pq.key_pair).unwrap(),
-                pq.public_key
+                pq_identity_key_pair_public(pq).unwrap().len(),
+                PQ_IDENTITY_PUBLIC_KEY_LEN
             );
-        })
-    }
-
-    #[test]
-    fn pq_identity_signatures_bind_key_and_message() {
-        futures::executor::block_on(async {
-            let a = generate_pq_identity_key_pair().await;
-            let b = generate_pq_identity_key_pair().await;
-            let sig = pq_identity_sign(a.key_pair, b"m".to_vec()).await.unwrap();
-            assert!(!pq_identity_verify(b.public_key, b"m".to_vec(), sig.clone()).await);
-            assert!(pq_identity_verify(a.public_key.clone(), b"m".to_vec(), sig.clone()).await);
-            assert!(!pq_identity_verify(a.public_key, b"n".to_vec(), sig).await);
         })
     }
 }

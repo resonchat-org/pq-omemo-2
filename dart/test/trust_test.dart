@@ -7,6 +7,8 @@
 import 'package:test/test.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
+import 'package:omemo_pq/src/trust.dart'
+    show omemo2SaveIdentity, omemo2SessionTrust;
 
 const _name = 'bob@example.com';
 final _fp = '05${'aa' * 32}';

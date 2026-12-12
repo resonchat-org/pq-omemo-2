@@ -12,7 +12,15 @@ import 'package:omemo_pq/src/trust.dart';
 /// Session records (`omemo2_sessions`).
 abstract interface class Omemo2SessionStore {
   Future<Uint8List?> loadSession(String jid, int deviceId);
-  Future<void> storeSession(String jid, int deviceId, Uint8List record);
+
+  /// Persist the session and, when supplied, the consumed pre-key state in
+  /// one write. If the write fails, the previous state must remain readable.
+  Future<void> storeSession(
+    String jid,
+    int deviceId,
+    Uint8List record, {
+    Omemo2DeviceState? deviceState,
+  });
   Future<void> deleteSession(String jid, int deviceId);
 
   /// `getSubDeviceSessions(jid)`.
@@ -67,8 +75,14 @@ class InMemoryOmemo2Store implements Omemo2Store {
       sessions[(jid, deviceId)];
 
   @override
-  Future<void> storeSession(String jid, int deviceId, Uint8List record) async {
+  Future<void> storeSession(
+    String jid,
+    int deviceId,
+    Uint8List record, {
+    Omemo2DeviceState? deviceState,
+  }) async {
     sessions[(jid, deviceId)] = record;
+    if (deviceState != null) this.deviceState = deviceState;
   }
 
   @override

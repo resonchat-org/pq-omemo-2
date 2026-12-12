@@ -7,6 +7,7 @@
 import 'dart:typed_data';
 
 import 'package:omemo_pq/src/rust/api/fingerprint.dart' as rust;
+import 'package:omemo_pq/src/wire_id.dart';
 
 /// `CryptoHelper.bytesToHex`.
 String omemo2Hex(List<int> bytes) {
@@ -64,28 +65,6 @@ String? omemo2HybridFingerprintFor(
   } catch (_) {
     return null;
   }
-}
-
-/// The fingerprint a key list shows: hybrid when a PQ key is pinned,
-/// classical otherwise.
-String omemo2DisplayFingerprint(
-  String classicalFingerprint,
-  List<int>? pinnedPqIdentity,
-) =>
-    omemo2HybridFingerprintFor(classicalFingerprint, pinnedPqIdentity) ??
-    classicalFingerprint;
-
-/// `CryptoHelper.prettifyFingerprint`: a space after every 8 characters
-/// (strings shorter than 40 characters are returned unchanged).
-String omemo2PrettifyFingerprint(String? fingerprint) {
-  if (fingerprint == null) return '';
-  if (fingerprint.length < 40) return fingerprint;
-  final sb = StringBuffer();
-  for (var i = 0; i < fingerprint.length; i++) {
-    if (i > 0 && i % 8 == 0) sb.write(' ');
-    sb.write(fingerprint[i]);
-  }
-  return sb.toString();
 }
 
 /// XEP-0147 / monocles `XmppUri` fingerprint parameters.
@@ -153,17 +132,12 @@ final RegExp _lowerHex = RegExp(r'^[0-9a-f]+$');
 List<Omemo2UriFingerprint> omemo2ParseUriFingerprints(
   Map<String, String> parameters,
 ) {
-  int deviceIdOf(String suffix) {
-    final id = int.tryParse(suffix);
-    return id == null || id < 0 ? -1 : id;
-  }
-
   final hybrids = <int, String>{};
   for (final p in parameters.entries) {
     if (!p.key.startsWith(omemo2PqHybridUriParam)) continue;
-    final id = deviceIdOf(p.key.substring(omemo2PqHybridUriParam.length));
+    final id = parseDeviceId(p.key.substring(omemo2PqHybridUriParam.length));
     final value = p.value.toLowerCase();
-    if (id > 0 &&
+    if (id != null &&
         value.length == 128 &&
         _lowerHex.hasMatch(value) &&
         hybrids.length < _maxUriFingerprints) {
@@ -173,29 +147,31 @@ List<Omemo2UriFingerprint> omemo2ParseUriFingerprints(
   final pqIds = <int>{
     for (final k in parameters.keys)
       if (k.startsWith(omemo2PqUriParam))
-        deviceIdOf(k.substring(omemo2PqUriParam.length)),
+        ?parseDeviceId(k.substring(omemo2PqUriParam.length)),
   };
   final out = <Omemo2UriFingerprint>[];
   for (final p in parameters.entries) {
     final key = p.key;
     final value = p.value.toLowerCase();
     final Omemo2UriFingerprintType type;
-    final int id;
+    final int? id;
     if (key.startsWith(omemo2PqHybridUriParam)) {
       continue;
     } else if (key.startsWith(omemo2PqUriParam)) {
       type = Omemo2UriFingerprintType.omemoPq;
-      id = deviceIdOf(key.substring(omemo2PqUriParam.length));
+      id = parseDeviceId(key.substring(omemo2PqUriParam.length));
     } else if (key.startsWith(omemo2UriParam)) {
       type = Omemo2UriFingerprintType.omemo;
-      id = deviceIdOf(key.substring(omemo2UriParam.length));
+      id = parseDeviceId(key.substring(omemo2UriParam.length));
     } else if (key == 'omemo') {
       type = Omemo2UriFingerprintType.omemo;
       id = 0;
     } else {
       continue;
     }
-    if (id < 0 || value.length != 64 || !_lowerHex.hasMatch(value)) continue;
+    if (id == null || value.length != 64 || !_lowerHex.hasMatch(value)) {
+      continue;
+    }
     if (out.length >= _maxUriFingerprints) break;
     final ownsHybrid =
         type == Omemo2UriFingerprintType.omemoPq ||

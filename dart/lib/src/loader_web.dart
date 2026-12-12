@@ -1,6 +1,7 @@
 // Copyright (C) 2026 ResonChat contributors.
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -15,8 +16,17 @@ Future<ExternalLibrary> loadOmemoPqLibrary(String? customPath) async {
     );
   }
   const config = RustLib.kDefaultExternalLibraryLoaderConfig;
-  await _ensureServed('${config.webPrefix ?? ''}${config.stem}.js');
-  return loadExternalLibrary(config);
+  final script = '${config.webPrefix ?? ''}${config.stem}.js';
+  // The bridge only listens for the script's load event. A browser policy
+  // that blocks the script can otherwise leave app startup pending.
+  return Future<ExternalLibrary>.sync(() async {
+    await _ensureServed(script);
+    return loadExternalLibrary(config);
+  }).timeout(
+    const Duration(seconds: 45),
+    onTimeout: () =>
+        throw TimeoutException('Timed out loading OMEMO2 from $script'),
+  );
 }
 
 /// flutter_rust_bridge loads the module through a `<script>` tag and waits for

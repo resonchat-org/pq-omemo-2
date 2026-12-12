@@ -9,6 +9,7 @@
 use std::time::{Duration, SystemTime};
 
 use flutter_rust_bridge::frb;
+use futures::executor::block_on;
 use libsignal_protocol::{
     CiphertextMessage, DeviceId, GenericSignedPreKey, IdentityKey, KyberPreKeyId,
     KyberPreKeyRecord, PqIdentityKey, PqSignature, PreKeyBundle, PreKeyId, PreKeyRecord,
@@ -20,15 +21,13 @@ use libsignal_protocol::{
 use super::error::{OmemoPqError, OmemoPqResult};
 use super::keys::{ec_public_key, identity_key, identity_key_pair};
 use crate::stores::{
-    CallIdentityStore, CallKyberPreKeyStore, CallPreKeyStore, CallSessionStore,
-    CallSignedPreKeyStore, block_on,
+    CallIdentityStore, CallKemPreKeyStore, CallPreKeyStore, CallSessionStore, CallSignedPreKeyStore,
 };
 
 /// The local device.
 pub struct LocalIdentity {
     /// libsignal `IdentityKeyPair` serialization of the OMEMO2 identity.
     pub identity_key_pair: Vec<u8>,
-    pub registration_id: u32,
     /// Own bare JID.
     pub jid: String,
     pub device_id: u32,
@@ -39,8 +38,6 @@ pub struct LocalIdentity {
 /// the PQ identity fields. The PQ identity is mandatory: monocles refuses a
 /// bundle without `pq-ik`, `pq-sig` or `ik-sig`.
 pub struct PreKeyBundleData {
-    pub registration_id: u32,
-    pub device_id: u32,
     pub pre_key_id: Option<u32>,
     pub pre_key_public: Option<Vec<u8>>,
     pub signed_pre_key_id: u32,
@@ -88,44 +85,32 @@ pub struct PreKeyDecryptInput {
     pub kem_pre_key: Option<Vec<u8>>,
     /// Last-resort uses already consumed; a repeat is refused as
     /// `ReusedBaseKey`.
-    pub seen_last_resort: Vec<KemPreKeyUse>,
+    pub last_resort_uses: Vec<KemPreKeyUse>,
 }
 
 pub struct PreKeyDecryptResult {
     pub plaintext: Vec<u8>,
     pub session: Vec<u8>,
     pub remote_identity_key: Vec<u8>,
-    /// True when the remote identity differs from the one the previous
-    /// session record carried.
-    pub identity_replaced: bool,
     /// EC one-time pre-key consumed by a newly established session.
     pub consumed_pre_key_id: Option<u32>,
     /// KEM pre-key consumed by a newly established session.
-    pub kem_used: Option<KemPreKeyUse>,
-    pub counter: u32,
-    pub ratchet_key: Vec<u8>,
+    pub kem_pre_key_use: Option<KemPreKeyUse>,
 }
 
 pub struct PreKeyMessageInfo {
-    pub version: u8,
-    pub registration_id: u32,
     pub pre_key_id: Option<u32>,
     pub signed_pre_key_id: u32,
     pub kem_pre_key_id: Option<u32>,
     pub base_key: Vec<u8>,
     /// Sender identity key, 33 bytes.
     pub identity_key: Vec<u8>,
-    pub counter: u32,
-    pub ratchet_key: Vec<u8>,
 }
 
 pub struct SessionInfo {
     pub remote_identity_key: Option<Vec<u8>>,
-    pub local_identity_key: Option<Vec<u8>>,
-    pub has_current_state: bool,
     /// Session can encrypt now (has a non-stale sender chain).
     pub usable: bool,
-    pub version: u32,
 }
 
 fn address(jid: &str, device_id: u32) -> OmemoPqResult<ProtocolAddress> {
@@ -158,12 +143,11 @@ fn identity_store(
 ) -> OmemoPqResult<CallIdentityStore> {
     Ok(CallIdentityStore {
         identity: identity_key_pair(&local.identity_key_pair)?,
-        registration_id: local.registration_id,
+        registration_id: local.device_id,
         session_identity: match session {
             Some(record) => remote_identity(record)?,
             None => None,
         },
-        saved: None,
     })
 }
 
@@ -182,10 +166,7 @@ pub async fn session_process_bundle(
     let local_address = address(&local.jid, local.device_id)?;
     let existing = load_session(session.as_deref())?;
     let mut identities = identity_store(&local, existing.as_ref())?;
-    let mut sessions = CallSessionStore {
-        record: existing,
-        stored: false,
-    };
+    let mut sessions = CallSessionStore { record: existing };
 
     let pre_key = match (bundle.pre_key_id, bundle.pre_key_public.as_deref()) {
         (Some(id), Some(public)) => Some((PreKeyId::from(id), ec_public_key(public)?)),
@@ -204,9 +185,8 @@ pub async fn session_process_bundle(
         ));
     }
     let prekey_bundle = PreKeyBundle::new(
-        bundle.registration_id,
-        DeviceId::new(bundle.device_id)
-            .map_err(|_| OmemoPqError::invalid_argument("invalid bundle device id"))?,
+        0, // OMEMO2 PEP bundles carry no registration ID (monocles).
+        remote.device_id(),
         pre_key,
         SignedPreKeyId::from(bundle.signed_pre_key_id),
         ec_public_key(&bundle.signed_pre_key_public)?,
@@ -253,7 +233,6 @@ pub async fn session_encrypt(
     let mut identities = identity_store(&local, Some(&existing))?;
     let mut sessions = CallSessionStore {
         record: Some(existing),
-        stored: false,
     };
     let message = block_on(message_encrypt(
         &plaintext,
@@ -299,7 +278,6 @@ pub async fn session_decrypt_signal(
     let mut identities = identity_store(&local, Some(&existing))?;
     let mut sessions = CallSessionStore {
         record: Some(existing),
-        stored: false,
     };
     let plaintext = block_on(message_decrypt_signal(
         &message,
@@ -338,19 +316,9 @@ pub async fn session_decrypt_prekey(
     let remote = address(&remote_jid, remote_device_id)?;
     let local_address = address(&local.jid, local.device_id)?;
     let message = PreKeySignalMessage::try_from(input.ciphertext.as_slice())?;
-    let counter = message.message().counter();
-    let ratchet_key = message
-        .message()
-        .sender_ratchet_key()
-        .serialize()
-        .into_vec();
     let existing = load_session(input.session.as_deref())?;
     let mut identities = identity_store(&local, existing.as_ref())?;
-    let previous_identity = identities.session_identity;
-    let mut sessions = CallSessionStore {
-        record: existing,
-        stored: false,
-    };
+    let mut sessions = CallSessionStore { record: existing };
 
     let mut pre_keys = CallPreKeyStore::default();
     if let Some(bytes) = input.pre_key.as_deref() {
@@ -362,9 +330,9 @@ pub async fn session_decrypt_prekey(
         let record = SignedPreKeyRecord::deserialize(bytes)?;
         signed.records.insert(record.id()?.into(), record);
     }
-    let mut kyber = CallKyberPreKeyStore {
-        seen_last_resort: input
-            .seen_last_resort
+    let mut kem_pre_keys = CallKemPreKeyStore {
+        last_resort_uses: input
+            .last_resort_uses
             .into_iter()
             .map(|u| (u.kem_pre_key_id, u.signed_pre_key_id, u.base_key))
             .collect(),
@@ -372,7 +340,7 @@ pub async fn session_decrypt_prekey(
     };
     if let Some(bytes) = input.kem_pre_key.as_deref() {
         let record = KyberPreKeyRecord::deserialize(bytes)?;
-        kyber.records.insert(record.id()?.into(), record);
+        kem_pre_keys.records.insert(record.id()?.into(), record);
     }
 
     let plaintext = block_on(message_decrypt_prekey(
@@ -383,26 +351,26 @@ pub async fn session_decrypt_prekey(
         &mut identities,
         &mut pre_keys,
         &signed,
-        &mut kyber,
+        &mut kem_pre_keys,
         &mut rand::rng(),
     ))?;
     let record = sessions
         .record
         .ok_or_else(|| OmemoPqError::invalid_argument("no session stored"))?;
-    let remote_ik = *message.identity_key();
     Ok(PreKeyDecryptResult {
         plaintext,
         session: record.serialize()?,
-        remote_identity_key: remote_ik.serialize().into_vec(),
-        identity_replaced: previous_identity.is_some_and(|p| p != remote_ik),
-        consumed_pre_key_id: pre_keys.removed.first().copied(),
-        kem_used: kyber.used.map(|u| KemPreKeyUse {
-            kem_pre_key_id: u.kyber_pre_key_id,
-            signed_pre_key_id: u.signed_pre_key_id,
-            base_key: u.base_key,
-        }),
-        counter,
-        ratchet_key,
+        remote_identity_key: message.identity_key().serialize().into_vec(),
+        consumed_pre_key_id: pre_keys.consumed_pre_key_id,
+        kem_pre_key_use: kem_pre_keys
+            .used
+            .map(
+                |(kem_pre_key_id, signed_pre_key_id, base_key)| KemPreKeyUse {
+                    kem_pre_key_id,
+                    signed_pre_key_id,
+                    base_key,
+                },
+            ),
     })
 }
 
@@ -410,34 +378,24 @@ pub async fn session_decrypt_prekey(
 pub fn parse_prekey_message(ciphertext: Vec<u8>) -> OmemoPqResult<PreKeyMessageInfo> {
     let message = PreKeySignalMessage::try_from(ciphertext.as_slice())?;
     Ok(PreKeyMessageInfo {
-        version: message.message_version(),
-        registration_id: message.registration_id(),
         pre_key_id: message.pre_key_id().map(u32::from),
         signed_pre_key_id: message.signed_pre_key_id().into(),
         kem_pre_key_id: message.kyber_pre_key_id().map(u32::from),
         base_key: message.base_key().serialize().into_vec(),
         identity_key: message.identity_key().serialize().into_vec(),
-        counter: message.message().counter(),
-        ratchet_key: message
-            .message()
-            .sender_ratchet_key()
-            .serialize()
-            .into_vec(),
     })
 }
 
 #[frb(sync)]
 pub fn session_info(session: Vec<u8>, now_ms: i64) -> OmemoPqResult<SessionInfo> {
     let record = SessionRecord::deserialize(&session)?;
-    let has_current_state = record.session_version().is_ok();
     Ok(SessionInfo {
-        remote_identity_key: record.remote_identity_key_bytes().ok().flatten(),
-        local_identity_key: record.local_identity_key_bytes().ok(),
-        has_current_state,
-        usable: has_current_state
-            && record
-                .has_usable_sender_chain(time(now_ms), SessionUsabilityRequirements::NotStale)
-                .unwrap_or(false),
-        version: record.session_version().unwrap_or(0),
+        remote_identity_key: if record.session_version().is_ok() {
+            record.remote_identity_key_bytes()?
+        } else {
+            None
+        },
+        usable: record
+            .has_usable_sender_chain(time(now_ms), SessionUsabilityRequirements::NotStale)?,
     })
 }

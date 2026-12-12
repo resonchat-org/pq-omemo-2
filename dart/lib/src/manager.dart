@@ -5,6 +5,7 @@
 // `XmppOmemo2Message` and `XmppAxolotlSession` over the pq-omemo-2 bindings.
 // XMPP transport (PEP fetch/publish, stanza routing, UI) stays with the app.
 
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -27,31 +28,13 @@ import 'package:omemo_pq/src/sce.dart';
 import 'package:omemo_pq/src/store.dart';
 import 'package:omemo_pq/src/trust.dart';
 
-/// `XmppOmemo2Message.VerifiedHandshake`.
-class Omemo2VerifiedHandshake {
-  const Omemo2VerifiedHandshake({
-    required this.senderName,
-    required this.ikFingerprint,
-    required this.pqIdentityKey,
-    required this.newlyPinned,
-  });
-
-  final String senderName;
-  final String ikFingerprint;
-  final Uint8List pqIdentityKey;
-
-  /// This handshake wrote the pin (first contact): refresh key lists.
-  final bool newlyPinned;
-}
-
-/// Outcome of [Omemo2Manager.decrypt].
+/// Outcome of [Omemo2Manager.decryptMessage].
 class Omemo2DecryptResult {
   const Omemo2DecryptResult({
     required this.senderJid,
     required this.senderDeviceId,
     this.content,
     this.fingerprint,
-    this.handshake,
     this.preKeyMessage = false,
     this.republishBundle = false,
     this.heartbeatDue = false,
@@ -69,12 +52,9 @@ class Omemo2DecryptResult {
   /// Classical fingerprint of the sender's session.
   final String? fingerprint;
 
-  /// Set when a pre-key message was authenticated by `<pq-auth>`.
-  final Omemo2VerifiedHandshake? handshake;
-
   /// A pre-key message was processed: run monocles
   /// `postPreKeyMessageHandling` — republish if [republishBundle], and send
-  /// [Omemo2Manager.buildEmptyMessage] when the sender is trusted or was
+  /// [Omemo2Manager.encryptKeyTransport] when the sender is trusted or was
   /// previously responded to.
   final bool preKeyMessage;
 
@@ -82,7 +62,7 @@ class Omemo2DecryptResult {
   /// republish the bundle.
   final bool republishBundle;
 
-  /// XEP-0384 heartbeat: send [Omemo2Manager.buildEmptyMessage] now.
+  /// XEP-0384 heartbeat: send [Omemo2Manager.encryptKeyTransport] now.
   final bool heartbeatDue;
 
   /// No PQ identity is pinned for the sender yet: fetch its bundle and call
@@ -93,23 +73,18 @@ class Omemo2DecryptResult {
   final bool reflected;
 }
 
-/// Raised by [Omemo2Manager.encrypt] when no recipient device could be added.
-class Omemo2NoRecipientException extends Omemo2CryptoException {
-  const Omemo2NoRecipientException(super.message);
-}
-
 /// Outcome of [Omemo2Manager.reconcilePqPin].
 enum Omemo2PinReconcileResult { pinned, alreadyPinned, invalidBundle, conflict }
 
 /// Device list bookkeeping result (`registerDevices`).
 class Omemo2DeviceListUpdate {
   const Omemo2DeviceListUpdate({
-    required this.devicesWithoutSession,
+    required this.devicesNeedingSession,
     required this.ownDeviceMissing,
   });
 
-  /// Listed devices we hold no session for (fetch their bundles).
-  final Set<int> devicesWithoutSession;
+  /// Listed devices that need a usable session (fetch their bundles).
+  final Set<int> devicesNeedingSession;
 
   /// Our own device is absent from our own list: republish it.
   final bool ownDeviceMissing;
@@ -125,8 +100,8 @@ class Omemo2Manager {
 
   /// Load the device state from [store], or create a new device for [jid].
   ///
-  /// [allowSessionWithoutOneTimePreKey] is monocles'
-  /// `isOmemo2SessionWithoutOnetimePrekeyAllowed` preference (default off).
+  /// [allowSessionWithoutOneTimePreKey] allows a signed-pre-key-only
+  /// handshake when sending or receiving (default off).
   static Future<Omemo2Manager> open(
     Omemo2Store store, {
     required String jid,
@@ -162,6 +137,8 @@ class Omemo2Manager {
   final Random _random;
   final SerialLock _lock = SerialLock();
 
+  final Map<String, Set<int>> _announcedDeviceIds = {};
+
   /// Last heartbeated sender ratchet key per device (`heartbeatRatchetKeys`).
   final Map<(String, int), Uint8List> _heartbeatRatchetKeys = {};
 
@@ -192,13 +169,10 @@ class Omemo2Manager {
     return bundle;
   });
 
-  /// `replenishKyberPreKeysIfNeeded`.
-  bool get kemPreKeysLow => _device.kemPreKeysLow;
-
   // ---------------------------------------------------------- device lists
 
   /// `registerDevices(jid, ids, isOmemo2 = true)`: (de)activate session
-  /// trust by list membership.
+  /// trust by list membership and record the eligible encryption targets.
   Future<Omemo2DeviceListUpdate> registerDevices(
     String owner,
     Set<int> deviceIds,
@@ -208,22 +182,32 @@ class Omemo2Manager {
     final me = name == jid;
     final ownMissing = me && !ids.contains(deviceId);
     if (me) ids.remove(deviceId);
-    final sessionIds = (await store.sessionDeviceIds(name)).toSet();
-    for (final rid in sessionIds) {
-      final fp = await _sessionFingerprint(name, rid);
-      if (fp == null) continue;
-      final status = await store.getFingerprintStatus(name, fp);
-      if (status == null) continue;
-      if (ids.contains(rid)) {
-        if (!status.active) {
-          await store.setFingerprintStatus(name, fp, status.toActive());
-        }
-      } else if (status.active) {
-        await store.setFingerprintStatus(name, fp, status.toInactive());
-      }
+    final needingSession = {...ids};
+    final fingerprintActivity = <String, bool>{};
+    for (final rid in await store.sessionDeviceIds(name)) {
+      final record = await store.loadSession(name, rid);
+      if (record == null) continue;
+      final info = _sessionInfo(record);
+      if (info?.usable == true) needingSession.remove(rid);
+      final identity = info?.remoteIdentityKey;
+      if (identity == null) continue;
+      final fingerprint = omemo2ClassicalFingerprint(identity);
+      fingerprintActivity[fingerprint] =
+          ids.contains(rid) || fingerprintActivity[fingerprint] == true;
     }
+    for (final MapEntry(key: fp, value: active)
+        in fingerprintActivity.entries) {
+      final status = await store.getFingerprintStatus(name, fp);
+      if (status == null || status.active == active) continue;
+      await store.setFingerprintStatus(
+        name,
+        fp,
+        active ? status.toActive() : status.toInactive(),
+      );
+    }
+    _announcedDeviceIds[name] = ids;
     return Omemo2DeviceListUpdate(
-      devicesWithoutSession: ids.difference(sessionIds),
+      devicesNeedingSession: needingSession,
       ownDeviceMissing: ownMissing,
     );
   });
@@ -309,7 +293,7 @@ class Omemo2Manager {
     return true;
   }
 
-  /// Whether [decrypt]'s `pqPinMissing` reconciliation should run for
+  /// Whether [decryptMessage]'s `pqPinMissing` reconciliation should run for
   /// (jid, rid) — at most once per device per run.
   bool _claimPinReconcile(String name, int rid) =>
       _pinReconcileAttempts.add((name, rid));
@@ -345,21 +329,27 @@ class Omemo2Manager {
       return null;
     }
     if (!await bundle.verifyPqIdentity()) return null;
-    return bundle.pqIdentity!.identityKey;
+    return bundle.pqIdentity!.pqIdentityKey;
   }
 
   // ------------------------------------------------------ session building
 
   /// `buildSessionFromOmemo2PEP` for a fetched [bundle] of (owner, rid).
   ///
+  /// With [ifNeeded], retains a usable session that was built while the bundle
+  /// was being fetched.
   /// Throws [Omemo2BundleRefusedException] (no PQ identity, bad signature,
   /// no one-time pre-key) or [Omemo2PqIdentityChangedException].
   Future<void> buildSession(
     String owner,
     int rid,
-    Omemo2Bundle bundle,
-  ) => _lock.run(() async {
+    Omemo2Bundle bundle, {
+    bool ifNeeded = false,
+  }) => _lock.run(() async {
     final name = omemo2BareJid(owner);
+    final existing = await store.loadSession(name, rid);
+    final existingInfo = existing == null ? null : _sessionInfo(existing);
+    if (ifNeeded && existingInfo?.usable == true) return;
     if (bundle.preKeys.isEmpty && !allowSessionWithoutOneTimePreKey) {
       throw Omemo2BundleRefusedException(
         '$name/$rid has no one-time EC pre-keys left',
@@ -392,33 +382,21 @@ class Omemo2Manager {
         '$name/$rid published no usable PQ identity (never downgrade)',
       );
     }
-    final ikFp = omemo2ClassicalFingerprint(bundle.identityKey);
+    final identityKey = Uint8List.fromList(bundle.identityKey);
+    final pqIdentityKey = Uint8List.fromList(peerPq.pqIdentityKey);
+    final ikFp = omemo2ClassicalFingerprint(identityKey);
     final pinned = await store.pinnedPqIdentity(name, ikFp);
-    if (pinned != null && !_bytesEqual(pinned, peerPq.identityKey)) {
+    if (pinned != null && !_bytesEqual(pinned, pqIdentityKey)) {
       throw Omemo2PqIdentityChangedException(name, ikFp);
     }
-    if (!await bundle.verifyPqIdentity()) {
-      throw Omemo2BundleRefusedException(
-        'invalid OMEMO2 bundle signature for $name/$rid',
-      );
-    }
-    final nowPinned = await store.pinIfAbsent(name, ikFp, peerPq.identityKey);
-    if (!_bytesEqual(nowPinned, peerPq.identityKey)) {
-      throw Omemo2PqIdentityChangedException(name, ikFp);
-    }
-
-    final existing = await store.loadSession(name, rid);
-    final previousFp = await _sessionFingerprint(name, rid);
     final Uint8List record;
     try {
       record = await rs.sessionProcessBundle(
         local: _device.local,
         remoteJid: name,
         remoteDeviceId: rid,
-        session: existing,
+        session: existingInfo == null ? null : existing,
         bundle: rs.PreKeyBundleData(
-          registrationId: 0,
-          deviceId: rid,
           preKeyId: pkId,
           preKeyPublic: pk,
           signedPreKeyId: bundle.signedPreKeyId,
@@ -427,9 +405,9 @@ class Omemo2Manager {
           kemPreKeyId: kemId,
           kemPreKeyPublic: kemPub,
           kemPreKeySignature: kemSig,
-          identityKey: bundle.identityKey,
-          pqIdentityKey: peerPq.identityKey,
-          pqSignature: peerPq.signature,
+          identityKey: identityKey,
+          pqIdentityKey: pqIdentityKey,
+          pqSignature: peerPq.pqSignature,
           ikSignature: peerPq.ikSignature,
           kemBinding: bundle.kemBinding(),
         ),
@@ -440,17 +418,31 @@ class Omemo2Manager {
         'OMEMO2 session build error for $name/$rid: ${e.message}',
       );
     }
+    // Rust verifies the bundle while building the session in a per-call store.
+    final nowPinned = await store.pinIfAbsent(name, ikFp, pqIdentityKey);
+    if (!_bytesEqual(nowPinned, pqIdentityKey)) {
+      throw Omemo2PqIdentityChangedException(name, ikFp);
+    }
     await store.storeSession(name, rid, record);
+    final previousIdentity = existingInfo?.remoteIdentityKey;
     await omemo2SaveIdentity(
       store,
       name: name,
       deviceId: rid,
       fingerprint: ikFp,
-      pinnedIdentityFingerprint: previousFp,
+      pinnedIdentityFingerprint: previousIdentity == null
+          ? null
+          : omemo2ClassicalFingerprint(previousIdentity),
     );
   });
 
   // ------------------------------------------------------------- encrypt
+
+  Future<Iterable<int>> _recipientDeviceIds(String owner) async {
+    final ids = await store.sessionDeviceIds(owner);
+    final announced = _announcedDeviceIds[owner];
+    return announced == null ? ids : ids.where(announced.contains);
+  }
 
   /// `encryptOmemo2` / `encryptOmemo2ContentElements` + `buildOmemo2Header`.
   ///
@@ -462,37 +454,24 @@ class Omemo2Manager {
   /// device can read is refused with [Omemo2NoRecipientException].
   Future<Omemo2EncryptedMessage> encrypt({
     required Iterable<String> recipients,
-    required String? to,
+    required String to,
     String? body,
     List<XmlElement> extraContent = const [],
     bool acceptEmpty = false,
   }) => _lock.run(() async {
-    final envelope = omemo2BuildSceEnvelope(
-      from: jid,
-      to: to,
-      body: body,
-      extraContent: extraContent,
-      random: _random,
-    );
     final messageKey = omemo2GenerateMessageKey(_random);
     try {
-      final sealed = omemo2EncryptPayload(
-        messageKey: messageKey,
-        from: jid,
+      final message = _encryptEnvelope(
+        messageKey,
         to: to,
-        sid: deviceId,
-        plaintext: omemo2SceBytes(envelope),
-      );
-      final message = Omemo2EncryptedMessage(
-        sid: deviceId,
-        payload: sealed.payload,
-        commit: sealed.commit,
+        body: body,
+        extraContent: extraContent,
       );
 
       final remote = <(String, int)>[];
       for (final r in {for (final r in recipients) omemo2BareJid(r)}) {
         if (r == jid) continue;
-        for (final rid in await store.sessionDeviceIds(r)) {
+        for (final rid in await _recipientDeviceIds(r)) {
           remote.add((r, rid));
         }
       }
@@ -508,7 +487,7 @@ class Omemo2Manager {
           addedRemote = true;
         }
       }
-      for (final rid in await store.sessionDeviceIds(jid)) {
+      for (final rid in await _recipientDeviceIds(jid)) {
         if (rid == deviceId) continue;
         await _addDevice(message, jid, rid, messageKey);
       }
@@ -529,28 +508,12 @@ class Omemo2Manager {
   /// completion after a pre-key message, for healing and as the XEP-0384
   /// heartbeat. Send it as `type="chat"` with a store hint and EME, without
   /// a body. Null when there is no usable session.
-  Future<Omemo2EncryptedMessage?> buildEmptyMessage(String owner, int rid) =>
+  Future<Omemo2EncryptedMessage?> encryptKeyTransport(String owner, int rid) =>
       _lock.run(() async {
         final name = omemo2BareJid(owner);
-        final envelope = omemo2BuildSceEnvelope(
-          from: jid,
-          to: name,
-          random: _random,
-        );
         final messageKey = omemo2GenerateMessageKey(_random);
         try {
-          final sealed = omemo2EncryptPayload(
-            messageKey: messageKey,
-            from: jid,
-            to: name,
-            sid: deviceId,
-            plaintext: omemo2SceBytes(envelope),
-          );
-          final message = Omemo2EncryptedMessage(
-            sid: deviceId,
-            payload: sealed.payload,
-            commit: sealed.commit,
-          );
+          final message = _encryptEnvelope(messageKey, to: name);
           if (!await _addDevice(
             message,
             name,
@@ -567,6 +530,33 @@ class Omemo2Manager {
         }
       });
 
+  Omemo2EncryptedMessage _encryptEnvelope(
+    Uint8List messageKey, {
+    required String to,
+    String? body,
+    List<XmlElement> extraContent = const [],
+  }) {
+    final envelope = omemo2BuildSceEnvelope(
+      from: jid,
+      to: to,
+      body: body,
+      extraContent: extraContent,
+      random: _random,
+    );
+    final sealed = omemo2EncryptPayload(
+      messageKey: messageKey,
+      from: jid,
+      to: to,
+      sid: deviceId,
+      plaintext: utf8.encode(envelope),
+    );
+    return Omemo2EncryptedMessage(
+      sid: deviceId,
+      payload: sealed.payload,
+      commit: sealed.commit,
+    );
+  }
+
   /// `addDevice` → `XmppAxolotlSession.processSending`.
   Future<bool> _addDevice(
     Omemo2EncryptedMessage message,
@@ -578,10 +568,11 @@ class Omemo2Manager {
     final record = await store.loadSession(name, rid);
     if (record == null) return false;
     if (!ignoreTrust) {
+      final identity = _sessionInfo(record)?.remoteIdentityKey;
       final status = await omemo2SessionTrust(
         store,
         name,
-        await _sessionFingerprint(name, rid),
+        identity == null ? null : omemo2ClassicalFingerprint(identity),
       );
       if (!status.isTrustedAndActive) return false;
     }
@@ -641,13 +632,13 @@ class Omemo2Manager {
   /// `processReceivingOmemo2PayloadMessage`.
   ///
   /// [from] is the sender's (real) JID. [expectedTo] is the SCE `<to>` to
-  /// require: the room bare JID in a MUC, our bare JID for an incoming 1:1
-  /// message, the counterpart for a carbon of our own message.
+  /// require. It defaults to our bare JID for incoming 1:1 messages. Pass the
+  /// room bare JID for a MUC or the counterpart for a carbon of our message.
   /// [stanzaTimestamp] is the delay/MAM stamp or receive time.
-  Future<Omemo2DecryptResult> decrypt(
+  Future<Omemo2DecryptResult> decryptMessage(
     Omemo2EncryptedMessage message, {
     required String from,
-    required String? expectedTo,
+    String? expectedTo,
     DateTime? stanzaTimestamp,
   }) => _lock.run(() async {
     final sender = omemo2BareJid(from);
@@ -655,12 +646,16 @@ class Omemo2Manager {
     if (!message.hasPayload) {
       return Omemo2DecryptResult(senderJid: sender, senderDeviceId: sid);
     }
-    final Omemo2VerifiedHandshake? handshake;
-    final _Received received;
-    try {
-      handshake = await _verifyHandshake(message, sender);
-      received = await _extractKey(message, sender);
-    } on Omemo2NotEncryptedForThisDeviceException {
+    if (message.payload!.length < 16 || message.commit?.length != 64) {
+      throw const Omemo2CryptoException(
+        'invalid PQ payload or commitment length',
+      );
+    }
+    final candidates = (message.keysByJid[jid] ?? const <Omemo2Key>[])
+        .where((key) => key.rid == deviceId)
+        .take(omemo2MaxKeyCandidates)
+        .toList();
+    if (candidates.isEmpty) {
       if (sender == jid && sid == deviceId) {
         return Omemo2DecryptResult(
           senderJid: sender,
@@ -668,33 +663,64 @@ class Omemo2Manager {
           reflected: true,
         );
       }
-      rethrow;
+      throw const Omemo2NotEncryptedForThisDeviceException();
     }
 
-    final content = await _decryptPayload(
+    final handshake = await _verifyHandshake(message, sender, candidates);
+    final (received, content) = await _decryptCandidates(
       message,
-      received.messageKey,
       sender,
-      expectedTo,
+      candidates,
+      expectedTo ?? jid,
       stanzaTimestamp,
     );
 
+    // Rust decrypts against per-call stores. Commit the ratchet and pre-key
+    // changes only once the payload and its SCE affixes have authenticated.
+    final fp = omemo2ClassicalFingerprint(received.remoteIdentityKey);
+    var status = await omemo2SessionTrust(store, sender, fp);
+    if (status.isCompromised) {
+      throw Omemo2CryptoException(
+        'not decrypting OMEMO2 message from compromised fingerprint $fp',
+      );
+    }
+    var consumedPreKeys = false;
+    if (received.preKey) {
+      if (handshake == null) {
+        throw const Omemo2HandshakeAuthenticationException(
+          'no authenticated OMEMO2 pre-key message',
+        );
+      }
+      final pinned = await store.pinIfAbsent(sender, fp, handshake);
+      if (!_bytesEqual(pinned, handshake)) {
+        throw Omemo2PqIdentityChangedException(sender, fp);
+      }
+      consumedPreKeys = await _storePreKeySession(sender, sid, received);
+      await omemo2SaveIdentity(
+        store,
+        name: sender,
+        deviceId: sid,
+        fingerprint: fp,
+      );
+      status = await omemo2SessionTrust(store, sender, fp);
+    } else {
+      await store.storeSession(sender, sid, received.session);
+    }
+    if (!status.active) {
+      status = status.toActive();
+      await store.setFingerprintStatus(sender, fp, status);
+    }
+
     var heartbeatDue = false;
-    final fp = await _sessionFingerprint(sender, sid);
     if (received.counter != null &&
         received.counter! >= omemo2HeartbeatCounterThreshold) {
       final previous = _heartbeatRatchetKeys[(sender, sid)];
       if (previous == null || !_bytesEqual(previous, received.ratchetKey!)) {
         _heartbeatRatchetKeys[(sender, sid)] = received.ratchetKey!;
-        heartbeatDue = (await omemo2SessionTrust(
-          store,
-          sender,
-          fp,
-        )).isTrustedAndActive;
+        heartbeatDue = status.isTrustedAndActive;
       }
     }
     final pinMissing =
-        fp != null &&
         await store.pinnedPqIdentity(sender, fp) == null &&
         _claimPinReconcile(sender, sid);
 
@@ -703,35 +729,21 @@ class Omemo2Manager {
       senderDeviceId: sid,
       content: content,
       fingerprint: fp,
-      handshake: handshake,
       preKeyMessage: received.preKey,
       republishBundle:
-          received.preKey &&
-          (received.consumedPreKeys || _device.kemPreKeysLow),
+          received.preKey && (consumedPreKeys || _device.kemPreKeysLow),
       heartbeatDue: heartbeatDue,
       pqPinMissing: pinMissing,
     );
   });
 
-  /// Our device's candidates, capped (`capCandidates`).
-  List<Omemo2Key>? _ownCandidates(Omemo2EncryptedMessage message) {
-    final own = message.keysByJid[jid];
-    if (own == null) return null;
-    return own
-        .where((k) => k.rid == deviceId)
-        .take(omemo2MaxKeyCandidates)
-        .toList();
-  }
-
   /// `XmppOmemo2Message.verifyHandshake`.
-  Future<Omemo2VerifiedHandshake?> _verifyHandshake(
+  Future<Uint8List?> _verifyHandshake(
     Omemo2EncryptedMessage message,
     String sender,
+    List<Omemo2Key> candidates,
   ) async {
-    final candidates = _ownCandidates(message);
-    if (candidates == null) return null;
     Uint8List? senderIdentity;
-    var ownKex = false;
     for (final k in candidates) {
       if (!k.kex) continue;
       final Uint8List ik;
@@ -740,7 +752,6 @@ class Omemo2Manager {
       } catch (_) {
         continue;
       }
-      ownKex = true;
       if (senderIdentity != null && !_bytesEqual(senderIdentity, ik)) {
         throw const Omemo2HandshakeAuthenticationException(
           'pre-key messages for this device name different identity keys',
@@ -748,7 +759,7 @@ class Omemo2Manager {
       }
       senderIdentity = ik;
     }
-    if (!ownKex) return null;
+    if (senderIdentity == null) return null;
     final pqAuth = message.pqAuth;
     if (pqAuth == null) {
       throw const Omemo2HandshakeAuthenticationException(
@@ -761,14 +772,14 @@ class Omemo2Manager {
       valid = await auth.verifyKexAuth(
         senderJid: sender,
         senderDeviceId: message.sid,
-        senderIdentityKey: senderIdentity!,
+        senderIdentityKey: senderIdentity,
         senderPqIdentityKey: pqAuth.pqIdentityKey,
         signature: auth.DualSignature(
           pqSignature: pqAuth.pqSignature,
           ikSignature: pqAuth.ikSignature,
         ),
         keys: [
-          for (final e in message.receivedKexEntries)
+          for (final e in message.kexEntries())
             auth.KexAuthKey(
               recipientJid: e.jid,
               recipientDeviceId: e.rid,
@@ -784,63 +795,48 @@ class Omemo2Manager {
         'invalid <pq-auth> signature',
       );
     }
-    final ikFp = omemo2ClassicalFingerprint(senderIdentity!);
+    final ikFp = omemo2ClassicalFingerprint(senderIdentity);
     final pinned = await store.pinnedPqIdentity(sender, ikFp);
-    final nowPinned =
-        pinned ?? await store.pinIfAbsent(sender, ikFp, pqAuth.pqIdentityKey);
-    if (!_bytesEqual(nowPinned, pqAuth.pqIdentityKey)) {
+    if (pinned != null && !_bytesEqual(pinned, pqAuth.pqIdentityKey)) {
       throw Omemo2PqIdentityChangedException(sender, ikFp);
     }
-    return Omemo2VerifiedHandshake(
-      senderName: sender,
-      ikFingerprint: ikFp,
-      pqIdentityKey: pqAuth.pqIdentityKey,
-      newlyPinned: pinned == null,
-    );
+    return pqAuth.pqIdentityKey;
   }
 
-  /// `extractKey` + `XmppAxolotlSession.processReceiving`.
-  Future<_Received> _extractKey(
+  Future<(_Received, Omemo2SceContent)> _decryptCandidates(
     Omemo2EncryptedMessage message,
     String sender,
+    List<Omemo2Key> candidates,
+    String expectedTo,
+    DateTime? stanzaTimestamp,
   ) async {
-    final candidates = _ownCandidates(message);
-    if (candidates == null || candidates.isEmpty) {
-      throw const Omemo2NotEncryptedForThisDeviceException();
-    }
     final sid = message.sid;
     final existing = await store.loadSession(sender, sid);
     final sessionIk = existing == null
         ? null
         : _sessionInfo(existing)?.remoteIdentityKey;
-    final sessionFp = sessionIk == null
-        ? null
-        : omemo2ClassicalFingerprint(sessionIk);
-    final status = await omemo2SessionTrust(store, sender, sessionFp);
-    if (status.isCompromised) {
-      throw Omemo2CryptoException(
-        'not decrypting OMEMO2 message from fingerprint $sessionFp because it '
-        'was marked as compromised',
-      );
-    }
-
-    _Received? received;
-    for (var i = 0; i < candidates.length && received == null; i++) {
+    (_Received, Omemo2SceContent)? opened;
+    for (var i = 0; i < candidates.length && opened == null; i++) {
       final key = candidates[i];
       final more = i < candidates.length - 1;
       try {
-        received = key.kex
+        final received = key.kex
             ? await _processPreKey(key.data, sender, sid, existing, sessionIk)
             : await _processSignal(key.data, sender, sid, existing);
+        final content = _decryptPayload(
+          message,
+          received.messageKey,
+          sender,
+          expectedTo,
+          stanzaTimestamp,
+        );
+        opened = (received, content);
       } on Omemo2CryptoException {
         if (more) continue;
         rethrow;
       }
     }
-    if (sessionFp != null && !status.active) {
-      await store.setFingerprintStatus(sender, sessionFp, status.toActive());
-    }
-    return received!;
+    return opened!;
   }
 
   Future<_Received> _processPreKey(
@@ -856,7 +852,7 @@ class Omemo2Manager {
     } on OmemoPqError catch (e) {
       throw Omemo2CryptoException('Error decrypting SignalMessage', e);
     }
-    if (info.preKeyId == null) {
+    if (info.preKeyId == null && !allowSessionWithoutOneTimePreKey) {
       throw const Omemo2CryptoException(
         'PreKeyWhisperMessage did not contain a PreKeyId',
       );
@@ -879,53 +875,79 @@ class Omemo2Manager {
           signedPreKey: _device.signedPreKeys[info.signedPreKeyId],
           preKey: _device.preKeys[info.preKeyId],
           kemPreKey: kemId == null ? null : _device.kemPreKeys[kemId]?.record,
-          seenLastResort: [
+          lastResortUses: [
             for (final u in _device.lastResortUses)
-              rs.KemPreKeyUse(
-                kemPreKeyId: u.kemPreKeyId,
-                signedPreKeyId: u.signedPreKeyId,
-                baseKey: u.baseKey,
-              ),
+              if (u.kemPreKeyId == kemId &&
+                  u.signedPreKeyId == info.signedPreKeyId)
+                rs.KemPreKeyUse(
+                  kemPreKeyId: u.kemPreKeyId,
+                  signedPreKeyId: u.signedPreKeyId,
+                  baseKey: u.baseKey,
+                ),
           ],
         ),
       );
     } on OmemoPqError catch (e) {
-      if (e.kind == OmemoPqErrorKind.duplicatedMessage) {
-        throw Omemo2DuplicateMessageException(e);
+      switch (e.kind) {
+        case OmemoPqErrorKind.duplicatedMessage:
+          throw Omemo2DuplicateMessageException(e);
+        case OmemoPqErrorKind.invalidPreKeyId ||
+            OmemoPqErrorKind.invalidSignedPreKeyId ||
+            OmemoPqErrorKind.invalidKyberPreKeyId:
+          throw Omemo2BrokenSessionException(sender, sid, e);
+        default:
+          throw Omemo2CryptoException('Error decrypting SignalMessage', e);
       }
-      throw Omemo2CryptoException('Error decrypting SignalMessage', e);
     }
-    await store.storeSession(sender, sid, result.session);
-    var consumed = false;
-    if (result.consumedPreKeyId case final id?) {
-      consumed |= _device.preKeys.remove(id) != null;
-    }
-    if (result.kemUsed case final use?) {
-      final record = _device.kemPreKeys[use.kemPreKeyId];
-      if (record != null && record.lastResort) {
+    return _Received(
+      messageKey: result.plaintext,
+      session: result.session,
+      remoteIdentityKey: result.remoteIdentityKey,
+      preKey: true,
+      consumedPreKeyId: result.consumedPreKeyId,
+      kemPreKeyUse: result.kemPreKeyUse,
+    );
+  }
+
+  Future<bool> _storePreKeySession(
+    String sender,
+    int sid,
+    _Received received,
+  ) async {
+    final preKeyId = received.consumedPreKeyId;
+    final preKey = preKeyId == null ? null : _device.preKeys.remove(preKeyId);
+    final use = received.kemPreKeyUse;
+    final kemRecord = use == null ? null : _device.kemPreKeys[use.kemPreKeyId];
+    if (use != null && kemRecord != null) {
+      if (kemRecord.lastResort) {
         _device.lastResortUses.add(
           Omemo2LastResortUse(use.kemPreKeyId, use.signedPreKeyId, use.baseKey),
         );
-      } else if (record != null) {
+      } else {
         _device.kemPreKeys.remove(use.kemPreKeyId);
-        consumed = true;
       }
     }
-    await _persist();
-    await omemo2SaveIdentity(
-      store,
-      name: sender,
-      deviceId: sid,
-      fingerprint: omemo2ClassicalFingerprint(result.remoteIdentityKey),
-      pinnedIdentityFingerprint: sessionIk == null
-          ? null
-          : omemo2ClassicalFingerprint(sessionIk),
-    );
-    return _Received(
-      messageKey: result.plaintext,
-      preKey: true,
-      consumedPreKeys: consumed,
-    );
+    try {
+      await store.storeSession(
+        sender,
+        sid,
+        received.session,
+        deviceState: _device,
+      );
+    } catch (_) {
+      if (preKeyId != null && preKey != null) {
+        _device.preKeys[preKeyId] = preKey;
+      }
+      if (use != null && kemRecord != null) {
+        if (kemRecord.lastResort) {
+          _device.lastResortUses.removeLast();
+        } else {
+          _device.kemPreKeys[use.kemPreKeyId] = kemRecord;
+        }
+      }
+      rethrow;
+    }
+    return preKey != null || kemRecord?.lastResort == false;
   }
 
   Future<_Received> _processSignal(
@@ -952,21 +974,22 @@ class Omemo2Manager {
       }
       throw Omemo2BrokenSessionException(sender, sid, e);
     }
-    await store.storeSession(sender, sid, result.session);
     return _Received(
       messageKey: result.plaintext,
+      session: result.session,
+      remoteIdentityKey: result.remoteIdentityKey,
       counter: result.counter,
       ratchetKey: result.ratchetKey,
     );
   }
 
-  Future<Omemo2SceContent> _decryptPayload(
+  Omemo2SceContent _decryptPayload(
     Omemo2EncryptedMessage message,
     Uint8List messageKey,
     String sender,
-    String? expectedTo,
+    String expectedTo,
     DateTime? stanzaTimestamp,
-  ) async {
+  ) {
     final plaintext = omemo2DecryptPayload(
       messageKey: messageKey,
       from: sender,
@@ -991,15 +1014,21 @@ class Omemo2Manager {
 class _Received {
   _Received({
     required this.messageKey,
+    required this.session,
+    required this.remoteIdentityKey,
     this.preKey = false,
-    this.consumedPreKeys = false,
+    this.consumedPreKeyId,
+    this.kemPreKeyUse,
     this.counter,
     this.ratchetKey,
   });
 
   final Uint8List messageKey;
+  final Uint8List session;
+  final Uint8List remoteIdentityKey;
   final bool preKey;
-  final bool consumedPreKeys;
+  final int? consumedPreKeyId;
+  final rs.KemPreKeyUse? kemPreKeyUse;
   final int? counter;
   final Uint8List? ratchetKey;
 }

@@ -9,7 +9,8 @@ use libsignal_protocol::{
     pq_kex_auth_verify,
 };
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyList, PyTuple};
+use pyo3::pybacked::PyBackedBytes;
+use pyo3::types::PyBytes;
 
 use crate::util::py_err;
 
@@ -18,18 +19,14 @@ pub(crate) fn compute_kem_binding<'py>(
     py: Python<'py>,
     kem_spk_id: u32,
     kem_spk_public: &[u8],
-    one_time: Bound<'_, PyList>,
-) -> PyResult<Bound<'py, PyBytes>> {
-    let mut ot: Vec<(KyberPreKeyId, Vec<u8>)> = Vec::new();
-    for item in one_time.iter() {
-        let tup: Bound<'_, PyTuple> = item.downcast_into()?;
-        let id: u32 = tup.get_item(0)?.extract()?;
-        let pk: Vec<u8> = tup.get_item(1)?.extract()?;
-        ot.push((KyberPreKeyId::from(id), pk));
-    }
-    let refs: Vec<(KyberPreKeyId, &[u8])> = ot.iter().map(|(i, p)| (*i, p.as_slice())).collect();
-    let digest = pq_kem_binding(KyberPreKeyId::from(kem_spk_id), kem_spk_public, &refs);
-    Ok(PyBytes::new(py, &digest))
+    one_time: Vec<(u32, PyBackedBytes)>,
+) -> Bound<'py, PyBytes> {
+    let entries: Vec<_> = one_time
+        .iter()
+        .map(|(id, public)| (KyberPreKeyId::from(*id), public.as_ref()))
+        .collect();
+    let digest = pq_kem_binding(KyberPreKeyId::from(kem_spk_id), kem_spk_public, &entries);
+    PyBytes::new(py, &digest)
 }
 
 #[pyfunction]
@@ -79,6 +76,18 @@ pub(crate) fn verify_bundle_transcript(
     ))
 }
 
+type KexAuthKey = (String, u32, PyBackedBytes);
+
+fn kex_entries(keys: &[KexAuthKey]) -> Vec<KexAuthEntry<'_>> {
+    keys.iter()
+        .map(|(jid, device_id, message)| KexAuthEntry {
+            recipient_jid: jid,
+            recipient_device_id: *device_id,
+            prekey_message: message.as_ref(),
+        })
+        .collect()
+}
+
 #[pyfunction]
 pub(crate) fn compute_kex_auth_transcript<'py>(
     py: Python<'py>,
@@ -86,27 +95,11 @@ pub(crate) fn compute_kex_auth_transcript<'py>(
     sender_device_id: u32,
     sender_identity_key: &[u8],
     sender_pq_identity_key: &[u8],
-    entries: Bound<'_, PyList>,
+    entries: Vec<KexAuthKey>,
 ) -> PyResult<Bound<'py, PyBytes>> {
     let ik = IdentityKey::decode(sender_identity_key).map_err(py_err)?;
     let pq = PqIdentityKey::deserialize(sender_pq_identity_key).map_err(py_err)?;
-    let mut owned: Vec<(String, u32, Vec<u8>)> = Vec::new();
-    for item in entries.iter() {
-        let tup: Bound<'_, PyTuple> = item.downcast_into()?;
-        owned.push((
-            tup.get_item(0)?.extract()?,
-            tup.get_item(1)?.extract()?,
-            tup.get_item(2)?.extract()?,
-        ));
-    }
-    let kex: Vec<KexAuthEntry<'_>> = owned
-        .iter()
-        .map(|(j, r, m)| KexAuthEntry {
-            recipient_jid: j,
-            recipient_device_id: *r,
-            prekey_message: m,
-        })
-        .collect();
+    let kex = kex_entries(&entries);
     Ok(PyBytes::new(
         py,
         &pq_kex_auth_transcript(sender_jid, sender_device_id, &ik, &pq, &kex),
@@ -121,26 +114,10 @@ pub(crate) fn verify_kex_auth(
     sender_pq_identity_key: &[u8],
     pq_signature: &[u8],
     ik_signature: &[u8],
-    entries: Bound<'_, PyList>,
+    entries: Vec<KexAuthKey>,
 ) -> PyResult<bool> {
     let ik = IdentityKey::decode(sender_identity_key).map_err(py_err)?;
-    let mut owned: Vec<(String, u32, Vec<u8>)> = Vec::new();
-    for item in entries.iter() {
-        let tup: Bound<'_, PyTuple> = item.downcast_into()?;
-        owned.push((
-            tup.get_item(0)?.extract()?,
-            tup.get_item(1)?.extract()?,
-            tup.get_item(2)?.extract()?,
-        ));
-    }
-    let kex: Vec<KexAuthEntry<'_>> = owned
-        .iter()
-        .map(|(j, r, m)| KexAuthEntry {
-            recipient_jid: j,
-            recipient_device_id: *r,
-            prekey_message: m,
-        })
-        .collect();
+    let kex = kex_entries(&entries);
     Ok(pq_kex_auth_verify(
         sender_jid,
         sender_device_id,

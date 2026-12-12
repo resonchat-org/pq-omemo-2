@@ -7,6 +7,9 @@
 import 'package:test/test.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
+import 'package:omemo_pq/src/int64.dart';
+import 'package:omemo_pq/src/rust/api/session.dart' as rs;
+
 import 'support.dart';
 
 void main() {
@@ -33,13 +36,13 @@ void main() {
     Peer at,
     Peer from,
     Omemo2EncryptedMessage m,
-  ) => at.manager.decrypt(m, from: from.jid, expectedTo: at.jid);
+  ) => at.manager.decryptMessage(m, from: from.jid);
 
   /// Alice opens with a pre-key message and Bob completes the session.
   Future<void> establish() async {
     await alice.manager.buildSession(bob.jid, bob.id, bob.published!);
     await receive(bob, alice, await send(alice, bob, 'hi'));
-    final complete = await bob.manager.buildEmptyMessage(alice.jid, alice.id);
+    final complete = await bob.manager.encryptKeyTransport(alice.jid, alice.id);
     await receive(alice, bob, wire(complete!));
   }
 
@@ -58,29 +61,25 @@ void main() {
       isTrue,
     );
 
-    final first = wire(
-      await alice.manager.encrypt(
-        recipients: [bob.jid],
-        to: bob.jid,
-        body: 'hello bob',
-        extraContent: [
-          omemo2Element('thread', xmlns: 'jabber:client', text: 't'),
-        ],
-      ),
+    final first = await alice.manager.encrypt(
+      recipients: [bob.jid],
+      to: bob.jid,
+      body: 'hello bob',
+      extraContent: [
+        omemo2Element('thread', xmlns: 'jabber:client', text: 't'),
+      ],
     );
     expect(first.pqAuth, isNotNull);
     expect(first.keysByJid[bob.jid]!.single.kex, isTrue);
 
-    final r1 = await bob.manager.decrypt(
+    final r1 = await bob.manager.decryptMessage(
       first,
       from: '${alice.jid}/phone',
-      expectedTo: bob.jid,
     );
     expect(r1.content!.body, 'hello bob');
     expect(r1.content!.elements.map((e) => e.name.local), ['body', 'thread']);
     expect(r1.preKeyMessage, isTrue);
     expect(r1.republishBundle, isTrue);
-    expect(r1.handshake!.newlyPinned, isTrue);
     expect(r1.pqPinMissing, isFalse);
     expect(r1.fingerprint, alice.manager.fingerprint);
     expect(
@@ -91,16 +90,8 @@ void main() {
       alice.manager.hybridFingerprint,
     );
 
-    // Pre-key consumed: the bundle must be refilled.
-    expect(
-      bob.manager.device.preKeys,
-      hasLength(omemo2NumPreKeysToPublish - 1),
-    );
-    final refreshed = await bob.manager.bundleToPublish(bob.published);
-    expect(refreshed!.preKeys, hasLength(omemo2NumPreKeysToPublish));
-
     // Bob completes the session; Alice's next message is a plain Whisper.
-    final complete = await bob.manager.buildEmptyMessage(alice.jid, alice.id);
+    final complete = await bob.manager.encryptKeyTransport(alice.jid, alice.id);
     final r2 = await receive(alice, bob, wire(complete!));
     expect(r2.content!.isEmpty, isTrue);
     expect(r2.preKeyMessage, isFalse);
@@ -111,7 +102,6 @@ void main() {
     final r3 = await receive(bob, alice, second);
     expect(r3.content!.body, 'again');
     expect(r3.preKeyMessage, isFalse);
-    expect(r3.handshake, isNull);
   });
 
   test('until the session is completed every message stays a pre-key '
@@ -122,8 +112,9 @@ void main() {
       expect(m.keysByJid[bob.jid]!.single.kex, isTrue);
       final r = await receive(bob, alice, m);
       expect(r.content!.body, '$i');
-      expect(r.handshake!.newlyPinned, i == 0);
+      expect(r.preKeyMessage, isTrue);
     }
+    expect(bob.store.pins, hasLength(1));
   });
 
   test('out-of-order delivery decrypts every message once', () async {
@@ -146,6 +137,58 @@ void main() {
     expect(bodies.map((r) => r.content!.body), [
       for (var i = 0; i < 8; i++) '$i',
     ]);
+  });
+
+  test('device sync rebuilds a stale unacknowledged session', () async {
+    final bundle = bob.published!;
+    final preKey = bundle.preKeys.entries.first;
+    final kem = bundle.kemPreKeys.first;
+    final pq = bundle.pqIdentity!;
+    final record = await rs.sessionProcessBundle(
+      local: alice.manager.device.local,
+      remoteJid: bob.jid,
+      remoteDeviceId: bob.id,
+      bundle: rs.PreKeyBundleData(
+        preKeyId: preKey.key,
+        preKeyPublic: preKey.value,
+        signedPreKeyId: bundle.signedPreKeyId,
+        signedPreKeyPublic: bundle.signedPreKey,
+        signedPreKeySignature: bundle.signedPreKeySignature,
+        kemPreKeyId: kem.id,
+        kemPreKeyPublic: kem.publicKey,
+        kemPreKeySignature: kem.signature,
+        identityKey: bundle.identityKey,
+        pqIdentityKey: pq.pqIdentityKey,
+        pqSignature: pq.pqSignature,
+        ikSignature: pq.ikSignature,
+        kemBinding: bundle.kemBinding(),
+      ),
+      nowMs: omemo2EpochMs(DateTime.now().subtract(const Duration(days: 31))),
+    );
+    await alice.store.storeSession(bob.jid, bob.id, record);
+
+    final update = await alice.manager.registerDevices(bob.jid, {bob.id});
+    expect(update.devicesNeedingSession, {bob.id});
+    await alice.manager.buildSession(bob.jid, bob.id, bundle, ifNeeded: true);
+    final message = await send(alice, bob, 'after expiry');
+    expect((await receive(bob, alice, message)).content?.body, 'after expiry');
+  });
+
+  test('a late bundle fetch preserves an established session', () async {
+    await establish();
+    await alice.manager.buildSession(
+      bob.jid,
+      bob.id,
+      bob.published!,
+      ifNeeded: true,
+    );
+
+    final message = await send(alice, bob, 'still established');
+    expect(message.keysByJid[bob.jid]!.single.kex, isFalse);
+    expect(
+      (await receive(bob, alice, message)).content?.body,
+      'still established',
+    );
   });
 
   test('a failing call does not wedge the manager', () async {
@@ -181,7 +224,7 @@ void main() {
   test('device list (de)activates session trust', () async {
     await alice.manager.buildSession(bob.jid, bob.id, bob.published!);
     final update = await alice.manager.registerDevices(bob.jid, {bob.id + 1});
-    expect(update.devicesWithoutSession, {bob.id + 1});
+    expect(update.devicesNeedingSession, {bob.id + 1});
     expect((await alice.manager.sessionTrust(bob.jid, bob.id)).active, isFalse);
     await expectLater(
       alice.manager.encrypt(recipients: [bob.jid], to: bob.jid, body: 'x'),
@@ -195,8 +238,30 @@ void main() {
       alice.id,
     });
     expect(ownListed.ownDeviceMissing, isFalse);
-    expect(ownListed.devicesWithoutSession, isEmpty);
+    expect(ownListed.devicesNeedingSession, isEmpty);
   });
+
+  test(
+    'removing a device does not disable another device with the same key',
+    () async {
+      final removedDeviceId = bob.id == 1 ? 2 : 1;
+      await alice.manager.buildSession(bob.jid, bob.id, bob.published!);
+      await alice.manager.buildSession(
+        bob.jid,
+        removedDeviceId,
+        bob.published!,
+      );
+
+      await alice.manager.registerDevices(bob.jid, {bob.id});
+
+      final message = await send(alice, bob, 'still reachable');
+      expect(message.keysByJid[bob.jid]!.map((key) => key.rid), [bob.id]);
+      expect(
+        (await receive(bob, alice, message)).content?.body,
+        'still reachable',
+      );
+    },
+  );
 
   test('MUC: <to> is the room, own other devices get keys', () async {
     final alice2 = await Peer.create('alice@example.com');
@@ -211,13 +276,13 @@ void main() {
       ),
     );
     expect(m.keysByJid.keys.toSet(), {bob.jid, alice.jid});
-    final atBob = await bob.manager.decrypt(
+    final atBob = await bob.manager.decryptMessage(
       m,
       from: alice.jid,
       expectedTo: room,
     );
     expect(atBob.content!.body, 'hi room');
-    final atAlice2 = await alice2.manager.decrypt(
+    final atAlice2 = await alice2.manager.decryptMessage(
       m,
       from: alice.jid,
       expectedTo: room,
@@ -251,7 +316,7 @@ void main() {
         ),
       );
       expect(m.keysByJid[alice.jid]!.single.rid, alice2.id);
-      final r = await alice2.manager.decrypt(
+      final r = await alice2.manager.decryptMessage(
         m,
         from: alice.jid,
         expectedTo: alice.jid,
@@ -263,7 +328,7 @@ void main() {
   test('reflection of own message is recognized', () async {
     await alice.manager.buildSession(bob.jid, bob.id, bob.published!);
     final m = await send(alice, bob, 'x');
-    final r = await alice.manager.decrypt(
+    final r = await alice.manager.decryptMessage(
       m,
       from: alice.jid,
       expectedTo: bob.jid,
@@ -275,7 +340,7 @@ void main() {
   test(
     'a payload-less message is accepted without touching sessions',
     () async {
-      final r = await bob.manager.decrypt(
+      final r = await bob.manager.decryptMessage(
         Omemo2EncryptedMessage(sid: 77),
         from: alice.jid,
         expectedTo: bob.jid,

@@ -27,8 +27,8 @@ class Omemo2NotEncryptedForThisDeviceException extends Omemo2CryptoException {
     : super('message not encrypted for this device');
 }
 
-/// A Whisper message failed against the existing session; the session needs
-/// healing (monocles `BrokenSessionException`).
+/// A session needs healing after a Whisper failure or a missing pre-key
+/// (monocles `BrokenSessionException`).
 class Omemo2BrokenSessionException extends Omemo2CryptoException {
   const Omemo2BrokenSessionException(this.jid, this.deviceId, [Object? cause])
     : super('broken OMEMO2 session', cause);
@@ -56,14 +56,14 @@ class Omemo2HandshakeAuthenticationException extends Omemo2CryptoException {
 /// replace the pin.
 class Omemo2PqIdentityChangedException
     extends Omemo2HandshakeAuthenticationException {
-  Omemo2PqIdentityChangedException(this.name, this.ikFingerprint)
+  Omemo2PqIdentityChangedException(this.jid, this.classicalFingerprint)
     : super(
-        'post-quantum identity of $name changed for classical identity '
-        '$ikFingerprint — refusing',
+        'post-quantum identity of $jid changed for classical identity '
+        '$classicalFingerprint — refusing',
       );
 
-  final String name;
-  final String ikFingerprint;
+  final String jid;
+  final String classicalFingerprint;
 }
 
 /// A fetched bundle was refused (missing PQ identity, bad signature, wrong
@@ -72,7 +72,7 @@ class Omemo2BundleRefusedException extends Omemo2CryptoException {
   const Omemo2BundleRefusedException(super.message);
 }
 
-/// No session exists and none could be built.
-class Omemo2NoSessionException extends Omemo2CryptoException {
-  const Omemo2NoSessionException(super.message);
+/// No eligible recipient device could be added to an encrypted message.
+class Omemo2NoRecipientException extends Omemo2CryptoException {
+  const Omemo2NoRecipientException(super.message);
 }

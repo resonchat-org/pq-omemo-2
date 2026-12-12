@@ -7,9 +7,11 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:xml/xml.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
 import 'package:omemo_pq/src/rust/api/keys.dart' as keys;
+
 import 'support.dart';
 
 void main() {
@@ -72,6 +74,40 @@ void main() {
   test('a current server copy needs no publish', () async {
     expect(await reconcile(t0.add(day)), isNull);
   });
+
+  for (final element in ['pq-ik', 'pq-sig', 'kem-spks', 'kem-prekeys']) {
+    test('republishes when the server copy has damaged $element', () async {
+      final xml = published.toXml();
+      final part = xml.childElements.singleWhere(
+        (e) => e.name.local == element,
+      );
+      if (element == 'pq-ik') {
+        part.remove();
+      } else if (element == 'kem-prekeys') {
+        final key = part.childElements.first;
+        key.setAttribute('sig', 'AAAA');
+      } else {
+        final text = part.innerText;
+        part.children
+          ..clear()
+          ..add(
+            XmlText('${text.startsWith('A') ? 'B' : 'A'}${text.substring(1)}'),
+          );
+      }
+      final next = await device.reconcileBundle(
+        Omemo2Bundle.fromXml(xml)!,
+        now: t0,
+      );
+      expect(next, isNotNull);
+      expect(await next!.verifyPqIdentity(), isTrue);
+      expect(next.kemSignedPreKeySignature, published.kemSignedPreKeySignature);
+      expect(
+        {for (final key in next.kemPreKeys) key.id: key.signature},
+        {for (final key in published.kemPreKeys) key.id: key.signature},
+      );
+      expect(next.preKeys.keys, published.preKeys.keys);
+    });
+  }
 
   test('force republishes the same keys', () async {
     final next = await device.reconcileBundle(published, force: true, now: t0);
@@ -171,6 +207,42 @@ void main() {
   });
 
   group('persistence', () {
+    test(
+      'discards legacy KEM pre-keys and their replay history on restore',
+      () async {
+        final id = published.kemSignedPreKeyId;
+        final publicKey = published.kemSignedPreKey;
+        final legacyRecord = Uint8List.fromList(device.kemPreKeys[id]!.record);
+        final offset =
+            Iterable<int>.generate(
+              legacyRecord.length - publicKey.length + 1,
+            ).firstWhere(
+              (offset) => publicKey.indexed.every(
+                (entry) => legacyRecord[offset + entry.$1] == entry.$2,
+              ),
+            );
+        legacyRecord[offset] =
+            0x08; // Round-3 Kyber public key in the old record.
+        device.kemPreKeys[id] = Omemo2KemRecord(
+          record: legacyRecord,
+          lastResort: true,
+        );
+        device.lastResortUses.add(
+          Omemo2LastResortUse(id, 1, Uint8List(33)..[0] = 5),
+        );
+
+        final restored = Omemo2DeviceState.fromJson(
+          roundTripJson(device.toJson()),
+        );
+        expect(restored.kemPreKeys, isNot(contains(id)));
+        expect(restored.lastResortUses, isEmpty);
+        expect(restored.currentKemPreKeyId, device.currentKemPreKeyId);
+        final next = (await restored.reconcileBundle(published, now: t0))!;
+        expect(next.kemSignedPreKeyId, greaterThan(device.currentKemPreKeyId));
+        expect(await next.verifyPqIdentity(), isTrue);
+      },
+    );
+
     test('JSON round trip keeps keys, counters and last-resort uses', () async {
       device.lastResortUses.add(
         Omemo2LastResortUse(
