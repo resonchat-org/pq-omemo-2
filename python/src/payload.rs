@@ -16,12 +16,7 @@ use crate::util::py_err;
 const PAYLOAD_CUSTOMIZATION: &[u8] = b"monocles:omemo2:payload:v3";
 const COMMITMENT_CUSTOMIZATION: &[u8] = b"monocles:omemo2:key-commitment:v3";
 
-fn kmac256_raw(
-    key: &[u8],
-    data: &[u8],
-    customization: &[u8],
-    out_len: usize,
-) -> PyResult<Vec<u8>> {
+fn kmac256_raw(key: &[u8], data: &[u8], customization: &[u8], out_len: usize) -> PyResult<Vec<u8>> {
     let mut mac = Kmac256::new(key, customization)
         .map_err(|_| PyValueError::new_err("KMAC256 key must be at least 32 bytes"))?;
     mac.update(data);
@@ -41,10 +36,7 @@ fn context_binding_raw(from_jid: &str, to_jid: &str, sid: u32) -> Vec<u8> {
     out
 }
 
-fn derive_payload_keys_raw(
-    message_key: &[u8],
-    binding: &[u8],
-) -> PyResult<([u8; 32], [u8; 12])> {
+fn derive_payload_keys_raw(message_key: &[u8], binding: &[u8]) -> PyResult<([u8; 32], [u8; 12])> {
     let derived = kmac256_raw(message_key, binding, PAYLOAD_CUSTOMIZATION, 44)?;
     let mut aes_key = [0u8; 32];
     let mut iv = [0u8; 12];
@@ -55,40 +47,6 @@ fn derive_payload_keys_raw(
 
 fn key_commitment_raw(message_key: &[u8], binding: &[u8]) -> PyResult<Vec<u8>> {
     kmac256_raw(message_key, binding, COMMITMENT_CUSTOMIZATION, 64)
-}
-
-#[pyfunction]
-pub(crate) fn kmac256<'py>(
-    py: Python<'py>,
-    key: &[u8],
-    data: &[u8],
-    customization: &[u8],
-    output_len: usize,
-) -> PyResult<Bound<'py, PyBytes>> {
-    if output_len == 0 || output_len > 256 {
-        return Err(PyValueError::new_err("invalid KMAC output length"));
-    }
-    let out = kmac256_raw(key, data, customization, output_len)?;
-    Ok(PyBytes::new(py, &out))
-}
-
-#[pyfunction]
-pub(crate) fn context_binding<'py>(
-    py: Python<'py>,
-    from_jid: &str,
-    to_jid: &str,
-    sid: u32,
-) -> Bound<'py, PyBytes> {
-    PyBytes::new(py, &context_binding_raw(from_jid, to_jid, sid))
-}
-
-#[pyfunction]
-pub(crate) fn key_commitment<'py>(
-    py: Python<'py>,
-    message_key: &[u8],
-    binding: &[u8],
-) -> PyResult<Bound<'py, PyBytes>> {
-    Ok(PyBytes::new(py, &key_commitment_raw(message_key, binding)?))
 }
 
 #[pyfunction]

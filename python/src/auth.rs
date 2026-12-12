@@ -4,9 +4,9 @@
 //! Bundle / KEM-binding / KEX authentication transcripts.
 
 use libsignal_protocol::{
-    pq_bundle_transcript, pq_bundle_verify, pq_kem_binding, pq_kex_auth_transcript,
-    pq_kex_auth_verify, IdentityKey, KexAuthEntry, KyberPreKeyId, PqIdentityKey, PqSignature,
-    PublicKey, SignedPreKeyId,
+    IdentityKey, KexAuthEntry, KyberPreKeyId, PqIdentityKey, PqSignature, PublicKey,
+    SignedPreKeyId, pq_bundle_transcript, pq_bundle_verify, pq_kem_binding, pq_kex_auth_transcript,
+    pq_kex_auth_verify,
 };
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyList, PyTuple};

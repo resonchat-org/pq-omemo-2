@@ -6,22 +6,20 @@
 use std::time::SystemTime;
 
 use libsignal_protocol::{
-    kem, GenericSignedPreKey, IdentityKey, IdentityKeyPair, KeyPair, KyberPreKeyId,
-    KyberPreKeyRecord, PreKeyId, PreKeyRecord, PrivateKey, PqIdentityKey, PqIdentityKeyPair,
-    PqSignature, SignedPreKeyId, SignedPreKeyRecord, Timestamp,
+    GenericSignedPreKey, IdentityKeyPair, KeyPair, KyberPreKeyId, KyberPreKeyRecord,
+    PqIdentityKeyPair, PreKeyId, PreKeyRecord, PrivateKey, SignedPreKeyId, SignedPreKeyRecord,
+    Timestamp, kem,
 };
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
-use rand::rngs::OsRng;
 use rand::TryRngCore as _;
+use rand::rngs::OsRng;
 
 use crate::util::py_err;
 
 #[pyfunction]
-pub(crate) fn generate_identity_key_pair(
-    py: Python<'_>,
-) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
+pub(crate) fn generate_identity_key_pair(py: Python<'_>) -> PyResult<(Py<PyBytes>, Py<PyBytes>)> {
     let mut rng = OsRng.unwrap_err();
     let pair = IdentityKeyPair::generate(&mut rng);
     Ok((
@@ -55,17 +53,6 @@ pub(crate) fn pq_identity_sign<'py>(
 }
 
 #[pyfunction]
-pub(crate) fn pq_identity_verify(
-    public_key: &[u8],
-    message: &[u8],
-    signature: &[u8],
-) -> PyResult<bool> {
-    let key = PqIdentityKey::deserialize(public_key).map_err(py_err)?;
-    let sig = PqSignature::deserialize(signature).map_err(py_err)?;
-    Ok(key.verify(message, &sig))
-}
-
-#[pyfunction]
 pub(crate) fn classical_sign<'py>(
     py: Python<'py>,
     private_key: &[u8],
@@ -75,16 +62,6 @@ pub(crate) fn classical_sign<'py>(
     let mut rng = OsRng.unwrap_err();
     let sig = sk.calculate_signature(message, &mut rng).map_err(py_err)?;
     Ok(PyBytes::new(py, &sig))
-}
-
-#[pyfunction]
-pub(crate) fn classical_verify(
-    identity_public: &[u8],
-    message: &[u8],
-    signature: &[u8],
-) -> PyResult<bool> {
-    let ik = IdentityKey::decode(identity_public).map_err(py_err)?;
-    Ok(ik.public_key().verify_signature(message, signature))
 }
 
 #[pyfunction]
@@ -158,9 +135,4 @@ pub(crate) fn generate_kem_pre_key(
         PyBytes::new(py, &signature).into(),
         PyBytes::new(py, &record.serialize().map_err(py_err)?).into(),
     ))
-}
-
-#[pyfunction]
-pub(crate) fn is_ml_kem_1024_public_key(serialized: &[u8]) -> bool {
-    !serialized.is_empty() && serialized[0] == 0x0A
 }

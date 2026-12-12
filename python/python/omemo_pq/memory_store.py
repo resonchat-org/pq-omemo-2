@@ -6,12 +6,11 @@ from __future__ import annotations
 
 import time
 
-from omemo_pq import classical_fingerprint
-from omemo_pq import hybrid_fingerprint
-from omemo_pq import session_remote_identity
+from omemo_pq import classical_fingerprint, hybrid_fingerprint, session_remote_identity
 from omemo_pq.const import ML_KEM_1024_TAG, OMEMOTrust
 from omemo_pq.store import PQStore
 from omemo_pq.structs import IdentityInfo
+
 
 class InMemoryPQStore(PQStore):
     def __init__(self) -> None:
@@ -26,7 +25,10 @@ class InMemoryPQStore(PQStore):
         self._signed: dict[int, tuple[bytes, bytes, bytes, int]] = {}
         self._current_spk = 0
         self._kem: dict[int, tuple[bytes, bytes, bytes, bool]] = {}
+        self._kem_created: dict[int, int] = {}
         self._current_kem_spk = 0
+        self._next_pre_key_id = 1
+        self._next_kem_id = 1
         self._sessions: dict[tuple[str, int], bytes] = {}
         self._active: dict[str, set[int]] = {}
         self._last_resort: set[tuple[int, int, bytes]] = set()
@@ -108,15 +110,11 @@ class InMemoryPQStore(PQStore):
             OMEMOTrust.BLIND,
         )
 
-    def set_identity_last_seen(
-        self, recipient_id: str, identity_key: bytes
-    ) -> None:
+    def set_identity_last_seen(self, recipient_id: str, identity_key: bytes) -> None:
         self.save_identity(recipient_id, identity_key)
         self._identities[(recipient_id, identity_key)]["last_seen"] = time.time()
 
-    def get_identity_infos(
-        self, recipient_ids: str | list[str]
-    ) -> list[IdentityInfo]:
+    def get_identity_infos(self, recipient_ids: str | list[str]) -> list[IdentityInfo]:
         if isinstance(recipient_ids, str):
             recipient_ids = [recipient_ids]
         sessions_by_ik: dict[bytes, tuple[str, int]] = {}
@@ -146,16 +144,14 @@ class InMemoryPQStore(PQStore):
                     pq_public_key=pq,
                     trust=row["trust"],
                     classical_fingerprint=classical_fingerprint(ik),
-                    hybrid_fingerprint=(
-                        hybrid_fingerprint(ik, pq) if pq else None
-                    ),
+                    hybrid_fingerprint=(hybrid_fingerprint(ik, pq) if pq else None),
                 )
             )
         return out
 
     def pin_pq_identity_if_absent(
         self, recipient_id: str, identity_key: bytes, pq_identity: bytes
-    ) -> bytes | None:
+    ) -> bytes:
         key = (recipient_id, identity_key)
         if key in self._pins:
             return self._pins[key]
@@ -178,8 +174,10 @@ class InMemoryPQStore(PQStore):
     def load_pending_pre_keys(self) -> list[tuple[int, bytes, bytes]]:
         return [(i, pub, rec) for i, (pub, rec) in self._prekeys.items()]
 
-    def get_current_pre_key_id(self) -> int | None:
-        return max(self._prekeys) if self._prekeys else None
+    def allocate_pre_key_ids(self, count: int) -> int:
+        start = self._next_pre_key_id
+        self._next_pre_key_id += count
+        return start
 
     def store_pre_key(self, pre_key_id: int, public: bytes, record: bytes) -> None:
         self._prekeys[pre_key_id] = (public, record)
@@ -208,10 +206,18 @@ class InMemoryPQStore(PQStore):
     def get_signed_pre_key_timestamp(self, signed_pre_key_id: int) -> int:
         return self._signed[signed_pre_key_id][3]
 
-    def remove_old_signed_pre_keys(self, older_than: int) -> None:
-        for sid in list(self._signed):
-            if sid != self._current_spk and self._signed[sid][3] < older_than:
-                del self._signed[sid]
+    def remove_old_signed_pre_keys(self, older_than: int) -> list[int]:
+        expired = [
+            sid
+            for sid, (_, _, _, timestamp) in self._signed.items()
+            if sid != self._current_spk and timestamp < older_than
+        ]
+        for sid in expired:
+            del self._signed[sid]
+        return expired
+
+    def load_signed_pre_key_records(self) -> list[bytes]:
+        return [rec for _pub, _sig, rec, _ts in self._signed.values()]
 
     def get_kem_pre_key_count(self) -> int:
         return sum(1 for _k, v in self._kem.items() if not v[3])
@@ -223,9 +229,10 @@ class InMemoryPQStore(PQStore):
             if not last
         ]
 
-    def get_current_kem_pre_key_id(self) -> int | None:
-        ids = [i for i, v in self._kem.items() if not v[3]]
-        return max(ids) if ids else None
+    def allocate_kem_pre_key_ids(self, count: int) -> int:
+        start = self._next_kem_id
+        self._next_kem_id += count
+        return start
 
     def store_kem_pre_key(
         self,
@@ -237,6 +244,7 @@ class InMemoryPQStore(PQStore):
         last_resort: bool,
     ) -> None:
         self._kem[kem_id] = (public, signature, record, last_resort)
+        self._kem_created[kem_id] = int(time.time())
         if last_resort:
             self._current_kem_spk = kem_id
 
@@ -244,25 +252,46 @@ class InMemoryPQStore(PQStore):
         pub, sig, rec, _ = self._kem[self._current_kem_spk]
         return self._current_kem_spk, pub, sig, rec
 
+    def load_last_resort_kem_records(self) -> list[bytes]:
+        return [rec for _pub, _sig, rec, last in self._kem.values() if last]
+
+    def is_last_resort_kem_pre_key(self, kem_id: int) -> bool:
+        entry = self._kem.get(kem_id)
+        return entry is not None and entry[3]
+
+    def remove_old_last_resort_kem_keys(self, older_than: int) -> list[int]:
+        expired = [
+            kid
+            for kid, (_, _, _, last) in self._kem.items()
+            if last
+            and kid != self._current_kem_spk
+            and self._kem_created[kid] < older_than
+        ]
+        for kid in expired:
+            self.remove_kem_pre_key(kid)
+        return expired
+
     def remove_kem_pre_key(self, kem_id: int) -> None:
         self._kem.pop(kem_id, None)
+        self._kem_created.pop(kem_id, None)
 
     def purge_non_mlkem1024_keys(self) -> int:
         removed = 0
         for kid in list(self._kem):
             if self._kem[kid][0][:1] != bytes([ML_KEM_1024_TAG]):
-                del self._kem[kid]
+                self.remove_kem_pre_key(kid)
                 removed += 1
         return removed
 
-    def mark_last_resort_used(
-        self, kem_id: int, spk_id: int, base_key: bytes
-    ) -> bool:
+    def mark_last_resort_used(self, kem_id: int, spk_id: int, base_key: bytes) -> bool:
         tup = (kem_id, spk_id, base_key)
         if tup in self._last_resort:
             return False
         self._last_resort.add(tup)
         return True
+
+    def load_last_resort_uses(self) -> list[tuple[int, int, bytes]]:
+        return list(self._last_resort)
 
     def prune_last_resort_by_missing_keys(self) -> None:
         alive = set(self._kem)
@@ -271,9 +300,7 @@ class InMemoryPQStore(PQStore):
     def load_session(self, recipient_id: str, device_id: int) -> bytes | None:
         return self._sessions.get((recipient_id, device_id))
 
-    def store_session(
-        self, recipient_id: str, device_id: int, record: bytes
-    ) -> None:
+    def store_session(self, recipient_id: str, device_id: int, record: bytes) -> None:
         self._sessions[(recipient_id, device_id)] = record
         self._active.setdefault(recipient_id, set()).add(device_id)
         ik = session_remote_identity(record)

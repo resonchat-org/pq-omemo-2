@@ -75,8 +75,8 @@ class PQStore(abc.ABC):
     @abc.abstractmethod
     def pin_pq_identity_if_absent(
         self, recipient_id: str, identity_key: bytes, pq_identity: bytes
-    ) -> bytes | None:
-        """Return pinned pq-ik; pin if absent. None if conflict with existing pin."""
+    ) -> bytes:
+        """Pin ``pq_identity`` unless a pin exists; returns the pin in effect."""
 
     @abc.abstractmethod
     def get_pinned_pq_identity(
@@ -98,7 +98,8 @@ class PQStore(abc.ABC):
         """list of (id, public, record)."""
 
     @abc.abstractmethod
-    def get_current_pre_key_id(self) -> int | None: ...
+    def allocate_pre_key_ids(self, count: int) -> int:
+        """Reserve ``count`` never-used ids; returns the first."""
 
     @abc.abstractmethod
     def store_pre_key(self, pre_key_id: int, public: bytes, record: bytes) -> None: ...
@@ -129,7 +130,12 @@ class PQStore(abc.ABC):
     def get_signed_pre_key_timestamp(self, signed_pre_key_id: int) -> int: ...
 
     @abc.abstractmethod
-    def remove_old_signed_pre_keys(self, older_than: int) -> None: ...
+    def remove_old_signed_pre_keys(self, older_than: int) -> list[int]:
+        """Remove and return the IDs of expired signed prekeys."""
+
+    @abc.abstractmethod
+    def load_signed_pre_key_records(self) -> list[bytes]:
+        """Every retained signed prekey (current and superseded)."""
 
     # --- KEM prekeys ---
 
@@ -141,7 +147,8 @@ class PQStore(abc.ABC):
         """(id, public, signature, record) one-time only."""
 
     @abc.abstractmethod
-    def get_current_kem_pre_key_id(self) -> int | None: ...
+    def allocate_kem_pre_key_ids(self, count: int) -> int:
+        """Reserve ``count`` never-used KEM ids (one-time and last-resort share them)."""
 
     @abc.abstractmethod
     def store_kem_pre_key(
@@ -159,6 +166,17 @@ class PQStore(abc.ABC):
         """Current last-resort (id, public, signature, record)."""
 
     @abc.abstractmethod
+    def load_last_resort_kem_records(self) -> list[bytes]:
+        """Every retained last-resort KEM key (current and superseded)."""
+
+    @abc.abstractmethod
+    def is_last_resort_kem_pre_key(self, kem_id: int) -> bool: ...
+
+    @abc.abstractmethod
+    def remove_old_last_resort_kem_keys(self, older_than: int) -> list[int]:
+        """Remove and return the IDs of expired last-resort KEM keys."""
+
+    @abc.abstractmethod
     def remove_kem_pre_key(self, kem_id: int) -> None: ...
 
     @abc.abstractmethod
@@ -167,10 +185,12 @@ class PQStore(abc.ABC):
     # --- last-resort replay ---
 
     @abc.abstractmethod
-    def mark_last_resort_used(
-        self, kem_id: int, spk_id: int, base_key: bytes
-    ) -> bool:
+    def mark_last_resort_used(self, kem_id: int, spk_id: int, base_key: bytes) -> bool:
         """Return False if duplicate (replay)."""
+
+    @abc.abstractmethod
+    def load_last_resort_uses(self) -> list[tuple[int, int, bytes]]:
+        """(kem_id, spk_id, base_key) of every recorded last-resort use."""
 
     @abc.abstractmethod
     def prune_last_resort_by_missing_keys(self) -> None: ...
