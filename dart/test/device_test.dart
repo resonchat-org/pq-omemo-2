@@ -10,7 +10,8 @@ import 'package:test/test.dart';
 import 'package:xml/xml.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
-import 'package:omemo_pq/src/rust/api/keys.dart' as keys;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/keys.dart'
+    as keys;
 
 import 'support.dart';
 

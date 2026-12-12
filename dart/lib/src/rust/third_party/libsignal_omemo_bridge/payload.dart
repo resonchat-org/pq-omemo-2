@@ -3,11 +3,9 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
-import '../frb_generated.dart';
+import '../../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
-
-// These functions are ignored because they are not marked as `pub`: `authentication_failure`, `check_message_key`, `context_binding`, `key_commitment`, `kmac256`, `left_encode`, `payload_keys`, `right_encode`
 
 /// Encrypt an SCE envelope under `message_key` for the given context.
 SealedPayload encryptScePayload({
@@ -16,7 +14,7 @@ SealedPayload encryptScePayload({
   required String fromJid,
   required String toJid,
   required int sid,
-}) => RustLib.instance.api.crateApiPayloadEncryptScePayload(
+}) => RustLib.instance.api.libsignalOmemoBridgePayloadEncryptScePayload(
   sceXml: sceXml,
   messageKey: messageKey,
   fromJid: fromJid,
@@ -32,7 +30,7 @@ Uint8List decryptScePayload({
   required String fromJid,
   required String toJid,
   required int sid,
-}) => RustLib.instance.api.crateApiPayloadDecryptScePayload(
+}) => RustLib.instance.api.libsignalOmemoBridgePayloadDecryptScePayload(
   payload: payload,
   messageKey: messageKey,
   commit: commit,

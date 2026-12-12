@@ -22,6 +22,24 @@ def _published(bundle: OMEMOPQBundle) -> tuple[set[int], set[int]]:
     return {k["id"] for k in bundle.otpks}, {k["id"] for k in bundle.kem_otpks}
 
 
+def test_store_can_allocate_from_pre_key_id_zero() -> None:
+    store = InMemoryPQStore()
+    store._next_pre_key_id = 0
+    store._next_kem_id = 0
+    config = OMEMOPQConfig(
+        default_prekey_amount=1,
+        min_prekey_amount=1,
+        default_kem_prekey_amount=0,
+        min_kem_prekey_amount=0,
+    )
+    bob = manager("bob@ex", store, config)
+    bundle = bob.get_bundle()
+    assert [key["id"] for key in bundle.otpks] == [0]
+    assert not bundle.kem_otpks
+    assert bundle.kem_spk["id"] == 0
+    assert bob.decrypt_message(_kex_to(bundle), "alice@ex").body == "x"
+
+
 def test_one_time_keys_are_consumed_and_republished() -> None:
     store = InMemoryPQStore()
     bob = manager("bob@ex", store)

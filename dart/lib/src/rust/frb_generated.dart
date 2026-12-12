@@ -3,18 +3,19 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
-import 'api/auth.dart';
-import 'api/error.dart';
-import 'api/fingerprint.dart';
-import 'api/keys.dart';
-import 'api/payload.dart';
-import 'api/session.dart';
+import 'api.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
 import 'frb_generated.io.dart'
     if (dart.library.js_interop) 'frb_generated.web.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'third_party/libsignal_omemo_bridge/auth.dart';
+import 'third_party/libsignal_omemo_bridge/error.dart';
+import 'third_party/libsignal_omemo_bridge/fingerprint.dart';
+import 'third_party/libsignal_omemo_bridge/keys.dart';
+import 'third_party/libsignal_omemo_bridge/payload.dart';
+import 'third_party/libsignal_omemo_bridge/session.dart';
 
 /// Main entrypoint of the Rust API
 class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
@@ -69,7 +70,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 492306203;
+  int get rustContentHash => -1759211777;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -81,13 +82,13 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
-  Uint8List crateApiAuthComputeKemBinding({
+  Uint8List libsignalOmemoBridgeAuthComputeKemBinding({
     required int kemSignedPreKeyId,
     required List<int> kemSignedPreKeyPublic,
     required List<KemPreKeyPublic> oneTime,
   });
 
-  Uint8List crateApiPayloadDecryptScePayload({
+  Uint8List libsignalOmemoBridgePayloadDecryptScePayload({
     required List<int> payload,
     required List<int> messageKey,
     required List<int> commit,
@@ -96,7 +97,7 @@ abstract class RustLibApi extends BaseApi {
     required int sid,
   });
 
-  SealedPayload crateApiPayloadEncryptScePayload({
+  SealedPayload libsignalOmemoBridgePayloadEncryptScePayload({
     required List<int> sceXml,
     required List<int> messageKey,
     required String fromJid,
@@ -104,53 +105,59 @@ abstract class RustLibApi extends BaseApi {
     required int sid,
   });
 
-  Future<Uint8List> crateApiKeysGenerateIdentityKeyPair();
+  Future<Uint8List> crateApiGenerateIdentityKeyPair();
 
-  Future<List<(KemPreKeyInfo, Uint8List)>> crateApiKeysGenerateKemPreKeys({
+  Future<List<(KemPreKeyInfo, Uint8List)>> crateApiGenerateKemPreKeys({
     required int startId,
     required int count,
     required PlatformInt64 timestampMs,
     required List<int> identityKeyPair,
   });
 
-  Future<Uint8List> crateApiKeysGeneratePqIdentityKeyPair();
+  Future<Uint8List> crateApiGeneratePqIdentityKeyPair();
 
-  Future<List<(PreKeyInfo, Uint8List)>> crateApiKeysGeneratePreKeys({
+  Future<List<(PreKeyInfo, Uint8List)>> crateApiGeneratePreKeys({
     required int startId,
     required int count,
   });
 
-  Future<(SignedPreKeyInfo, Uint8List)> crateApiKeysGenerateSignedPreKey({
+  Future<(SignedPreKeyInfo, Uint8List)> crateApiGenerateSignedPreKey({
     required int id,
     required PlatformInt64 timestampMs,
     required List<int> identityKeyPair,
   });
 
-  String crateApiFingerprintHybridFingerprint({
+  String libsignalOmemoBridgeFingerprintHybridFingerprint({
     required List<int> identityKey,
     required List<int> pqIdentityKey,
   });
 
-  Uint8List crateApiKeysIdentityKeyPairPublic({required List<int> keyPair});
+  Uint8List libsignalOmemoBridgeKeysIdentityKeyPairPublic({
+    required List<int> keyPair,
+  });
 
-  KemPreKeyInfo crateApiKeysKemPreKeyInfo({required List<int> record});
+  KemPreKeyInfo libsignalOmemoBridgeKeysKemPreKeyInfo({
+    required List<int> record,
+  });
 
-  PreKeyMessageInfo crateApiSessionParsePrekeyMessage({
+  PreKeyMessageInfo libsignalOmemoBridgeSessionParsePrekeyMessage({
     required List<int> ciphertext,
   });
 
-  Uint8List crateApiKeysPqIdentityKeyPairPublic({required List<int> keyPair});
+  Uint8List libsignalOmemoBridgeKeysPqIdentityKeyPairPublic({
+    required List<int> keyPair,
+  });
 
-  PreKeyInfo crateApiKeysPreKeyInfo({required List<int> record});
+  PreKeyInfo libsignalOmemoBridgeKeysPreKeyInfo({required List<int> record});
 
-  Future<PreKeyDecryptResult> crateApiSessionSessionDecryptPrekey({
+  Future<PreKeyDecryptResult> crateApiSessionDecryptPrekey({
     required LocalIdentity local,
     required String remoteJid,
     required int remoteDeviceId,
     required PreKeyDecryptInput input,
   });
 
-  Future<SignalDecryptResult> crateApiSessionSessionDecryptSignal({
+  Future<SignalDecryptResult> crateApiSessionDecryptSignal({
     required LocalIdentity local,
     required String remoteJid,
     required int remoteDeviceId,
@@ -158,7 +165,7 @@ abstract class RustLibApi extends BaseApi {
     required List<int> ciphertext,
   });
 
-  Future<EncryptResult> crateApiSessionSessionEncrypt({
+  Future<EncryptResult> crateApiSessionEncrypt({
     required LocalIdentity local,
     required String remoteJid,
     required int remoteDeviceId,
@@ -167,12 +174,12 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 nowMs,
   });
 
-  SessionInfo crateApiSessionSessionInfo({
+  SessionInfo libsignalOmemoBridgeSessionSessionInfo({
     required List<int> session,
     required PlatformInt64 nowMs,
   });
 
-  Future<Uint8List> crateApiSessionSessionProcessBundle({
+  Future<Uint8List> crateApiSessionProcessBundle({
     required LocalIdentity local,
     required String remoteJid,
     required int remoteDeviceId,
@@ -181,7 +188,7 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 nowMs,
   });
 
-  Future<DualSignature> crateApiAuthSignBundle({
+  Future<DualSignature> crateApiSignBundle({
     required List<int> identityKeyPair,
     required List<int> pqIdentityKeyPair,
     required int signedPreKeyId,
@@ -189,7 +196,7 @@ abstract class RustLibApi extends BaseApi {
     required List<int> kemBinding,
   });
 
-  Future<DualSignature> crateApiAuthSignKexAuth({
+  Future<DualSignature> crateApiSignKexAuth({
     required String senderJid,
     required int senderDeviceId,
     required List<int> identityKeyPair,
@@ -197,9 +204,11 @@ abstract class RustLibApi extends BaseApi {
     required List<KexAuthKey> keys,
   });
 
-  SignedPreKeyInfo crateApiKeysSignedPreKeyInfo({required List<int> record});
+  SignedPreKeyInfo libsignalOmemoBridgeKeysSignedPreKeyInfo({
+    required List<int> record,
+  });
 
-  Future<bool> crateApiAuthVerifyBundle({
+  Future<bool> crateApiVerifyBundle({
     required List<int> identityKey,
     required List<int> pqIdentityKey,
     required DualSignature signature,
@@ -208,7 +217,7 @@ abstract class RustLibApi extends BaseApi {
     required List<int> kemBinding,
   });
 
-  Future<bool> crateApiAuthVerifyKexAuth({
+  Future<bool> crateApiVerifyKexAuth({
     required String senderJid,
     required int senderDeviceId,
     required List<int> senderIdentityKey,
@@ -227,7 +236,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
-  Uint8List crateApiAuthComputeKemBinding({
+  Uint8List libsignalOmemoBridgeAuthComputeKemBinding({
     required int kemSignedPreKeyId,
     required List<int> kemSignedPreKeyPublic,
     required List<KemPreKeyPublic> oneTime,
@@ -245,21 +254,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAuthComputeKemBindingConstMeta,
+        constMeta: kLibsignalOmemoBridgeAuthComputeKemBindingConstMeta,
         argValues: [kemSignedPreKeyId, kemSignedPreKeyPublic, oneTime],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiAuthComputeKemBindingConstMeta =>
+  TaskConstMeta get kLibsignalOmemoBridgeAuthComputeKemBindingConstMeta =>
       const TaskConstMeta(
         debugName: "compute_kem_binding",
         argNames: ["kemSignedPreKeyId", "kemSignedPreKeyPublic", "oneTime"],
       );
 
   @override
-  Uint8List crateApiPayloadDecryptScePayload({
+  Uint8List libsignalOmemoBridgePayloadDecryptScePayload({
     required List<int> payload,
     required List<int> messageKey,
     required List<int> commit,
@@ -283,14 +292,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiPayloadDecryptScePayloadConstMeta,
+        constMeta: kLibsignalOmemoBridgePayloadDecryptScePayloadConstMeta,
         argValues: [payload, messageKey, commit, fromJid, toJid, sid],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiPayloadDecryptScePayloadConstMeta =>
+  TaskConstMeta get kLibsignalOmemoBridgePayloadDecryptScePayloadConstMeta =>
       const TaskConstMeta(
         debugName: "decrypt_sce_payload",
         argNames: [
@@ -304,7 +313,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  SealedPayload crateApiPayloadEncryptScePayload({
+  SealedPayload libsignalOmemoBridgePayloadEncryptScePayload({
     required List<int> sceXml,
     required List<int> messageKey,
     required String fromJid,
@@ -326,21 +335,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_sealed_payload,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiPayloadEncryptScePayloadConstMeta,
+        constMeta: kLibsignalOmemoBridgePayloadEncryptScePayloadConstMeta,
         argValues: [sceXml, messageKey, fromJid, toJid, sid],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiPayloadEncryptScePayloadConstMeta =>
+  TaskConstMeta get kLibsignalOmemoBridgePayloadEncryptScePayloadConstMeta =>
       const TaskConstMeta(
         debugName: "encrypt_sce_payload",
         argNames: ["sceXml", "messageKey", "fromJid", "toJid", "sid"],
       );
 
   @override
-  Future<Uint8List> crateApiKeysGenerateIdentityKeyPair() {
+  Future<Uint8List> crateApiGenerateIdentityKeyPair() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -356,21 +365,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiKeysGenerateIdentityKeyPairConstMeta,
+        constMeta: kCrateApiGenerateIdentityKeyPairConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysGenerateIdentityKeyPairConstMeta =>
+  TaskConstMeta get kCrateApiGenerateIdentityKeyPairConstMeta =>
       const TaskConstMeta(
         debugName: "generate_identity_key_pair",
         argNames: [],
       );
 
   @override
-  Future<List<(KemPreKeyInfo, Uint8List)>> crateApiKeysGenerateKemPreKeys({
+  Future<List<(KemPreKeyInfo, Uint8List)>> crateApiGenerateKemPreKeys({
     required int startId,
     required int count,
     required PlatformInt64 timestampMs,
@@ -396,21 +405,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               sse_decode_list_record_kem_pre_key_info_list_prim_u_8_strict,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiKeysGenerateKemPreKeysConstMeta,
+        constMeta: kCrateApiGenerateKemPreKeysConstMeta,
         argValues: [startId, count, timestampMs, identityKeyPair],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysGenerateKemPreKeysConstMeta =>
-      const TaskConstMeta(
-        debugName: "generate_kem_pre_keys",
-        argNames: ["startId", "count", "timestampMs", "identityKeyPair"],
-      );
+  TaskConstMeta get kCrateApiGenerateKemPreKeysConstMeta => const TaskConstMeta(
+    debugName: "generate_kem_pre_keys",
+    argNames: ["startId", "count", "timestampMs", "identityKeyPair"],
+  );
 
   @override
-  Future<Uint8List> crateApiKeysGeneratePqIdentityKeyPair() {
+  Future<Uint8List> crateApiGeneratePqIdentityKeyPair() {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
@@ -426,21 +434,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiKeysGeneratePqIdentityKeyPairConstMeta,
+        constMeta: kCrateApiGeneratePqIdentityKeyPairConstMeta,
         argValues: [],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysGeneratePqIdentityKeyPairConstMeta =>
+  TaskConstMeta get kCrateApiGeneratePqIdentityKeyPairConstMeta =>
       const TaskConstMeta(
         debugName: "generate_pq_identity_key_pair",
         argNames: [],
       );
 
   @override
-  Future<List<(PreKeyInfo, Uint8List)>> crateApiKeysGeneratePreKeys({
+  Future<List<(PreKeyInfo, Uint8List)>> crateApiGeneratePreKeys({
     required int startId,
     required int count,
   }) {
@@ -462,21 +470,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               sse_decode_list_record_pre_key_info_list_prim_u_8_strict,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiKeysGeneratePreKeysConstMeta,
+        constMeta: kCrateApiGeneratePreKeysConstMeta,
         argValues: [startId, count],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysGeneratePreKeysConstMeta =>
-      const TaskConstMeta(
-        debugName: "generate_pre_keys",
-        argNames: ["startId", "count"],
-      );
+  TaskConstMeta get kCrateApiGeneratePreKeysConstMeta => const TaskConstMeta(
+    debugName: "generate_pre_keys",
+    argNames: ["startId", "count"],
+  );
 
   @override
-  Future<(SignedPreKeyInfo, Uint8List)> crateApiKeysGenerateSignedPreKey({
+  Future<(SignedPreKeyInfo, Uint8List)> crateApiGenerateSignedPreKey({
     required int id,
     required PlatformInt64 timestampMs,
     required List<int> identityKeyPair,
@@ -500,21 +507,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
               sse_decode_record_signed_pre_key_info_list_prim_u_8_strict,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiKeysGenerateSignedPreKeyConstMeta,
+        constMeta: kCrateApiGenerateSignedPreKeyConstMeta,
         argValues: [id, timestampMs, identityKeyPair],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysGenerateSignedPreKeyConstMeta =>
+  TaskConstMeta get kCrateApiGenerateSignedPreKeyConstMeta =>
       const TaskConstMeta(
         debugName: "generate_signed_pre_key",
         argNames: ["id", "timestampMs", "identityKeyPair"],
       );
 
   @override
-  String crateApiFingerprintHybridFingerprint({
+  String libsignalOmemoBridgeFingerprintHybridFingerprint({
     required List<int> identityKey,
     required List<int> pqIdentityKey,
   }) {
@@ -530,21 +537,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiFingerprintHybridFingerprintConstMeta,
+        constMeta: kLibsignalOmemoBridgeFingerprintHybridFingerprintConstMeta,
         argValues: [identityKey, pqIdentityKey],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiFingerprintHybridFingerprintConstMeta =>
+  TaskConstMeta
+  get kLibsignalOmemoBridgeFingerprintHybridFingerprintConstMeta =>
       const TaskConstMeta(
         debugName: "hybrid_fingerprint",
         argNames: ["identityKey", "pqIdentityKey"],
       );
 
   @override
-  Uint8List crateApiKeysIdentityKeyPairPublic({required List<int> keyPair}) {
+  Uint8List libsignalOmemoBridgeKeysIdentityKeyPairPublic({
+    required List<int> keyPair,
+  }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -556,21 +566,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiKeysIdentityKeyPairPublicConstMeta,
+        constMeta: kLibsignalOmemoBridgeKeysIdentityKeyPairPublicConstMeta,
         argValues: [keyPair],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysIdentityKeyPairPublicConstMeta =>
+  TaskConstMeta get kLibsignalOmemoBridgeKeysIdentityKeyPairPublicConstMeta =>
       const TaskConstMeta(
         debugName: "identity_key_pair_public",
         argNames: ["keyPair"],
       );
 
   @override
-  KemPreKeyInfo crateApiKeysKemPreKeyInfo({required List<int> record}) {
+  KemPreKeyInfo libsignalOmemoBridgeKeysKemPreKeyInfo({
+    required List<int> record,
+  }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -582,18 +594,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_kem_pre_key_info,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiKeysKemPreKeyInfoConstMeta,
+        constMeta: kLibsignalOmemoBridgeKeysKemPreKeyInfoConstMeta,
         argValues: [record],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysKemPreKeyInfoConstMeta =>
+  TaskConstMeta get kLibsignalOmemoBridgeKeysKemPreKeyInfoConstMeta =>
       const TaskConstMeta(debugName: "kem_pre_key_info", argNames: ["record"]);
 
   @override
-  PreKeyMessageInfo crateApiSessionParsePrekeyMessage({
+  PreKeyMessageInfo libsignalOmemoBridgeSessionParsePrekeyMessage({
     required List<int> ciphertext,
   }) {
     return handler.executeSync(
@@ -607,21 +619,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_pre_key_message_info,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiSessionParsePrekeyMessageConstMeta,
+        constMeta: kLibsignalOmemoBridgeSessionParsePrekeyMessageConstMeta,
         argValues: [ciphertext],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSessionParsePrekeyMessageConstMeta =>
+  TaskConstMeta get kLibsignalOmemoBridgeSessionParsePrekeyMessageConstMeta =>
       const TaskConstMeta(
         debugName: "parse_prekey_message",
         argNames: ["ciphertext"],
       );
 
   @override
-  Uint8List crateApiKeysPqIdentityKeyPairPublic({required List<int> keyPair}) {
+  Uint8List libsignalOmemoBridgeKeysPqIdentityKeyPairPublic({
+    required List<int> keyPair,
+  }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -633,21 +647,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiKeysPqIdentityKeyPairPublicConstMeta,
+        constMeta: kLibsignalOmemoBridgeKeysPqIdentityKeyPairPublicConstMeta,
         argValues: [keyPair],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysPqIdentityKeyPairPublicConstMeta =>
+  TaskConstMeta get kLibsignalOmemoBridgeKeysPqIdentityKeyPairPublicConstMeta =>
       const TaskConstMeta(
         debugName: "pq_identity_key_pair_public",
         argNames: ["keyPair"],
       );
 
   @override
-  PreKeyInfo crateApiKeysPreKeyInfo({required List<int> record}) {
+  PreKeyInfo libsignalOmemoBridgeKeysPreKeyInfo({required List<int> record}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -659,18 +673,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_pre_key_info,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiKeysPreKeyInfoConstMeta,
+        constMeta: kLibsignalOmemoBridgeKeysPreKeyInfoConstMeta,
         argValues: [record],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysPreKeyInfoConstMeta =>
+  TaskConstMeta get kLibsignalOmemoBridgeKeysPreKeyInfoConstMeta =>
       const TaskConstMeta(debugName: "pre_key_info", argNames: ["record"]);
 
   @override
-  Future<PreKeyDecryptResult> crateApiSessionSessionDecryptPrekey({
+  Future<PreKeyDecryptResult> crateApiSessionDecryptPrekey({
     required LocalIdentity local,
     required String remoteJid,
     required int remoteDeviceId,
@@ -695,21 +709,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_pre_key_decrypt_result,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiSessionSessionDecryptPrekeyConstMeta,
+        constMeta: kCrateApiSessionDecryptPrekeyConstMeta,
         argValues: [local, remoteJid, remoteDeviceId, input],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSessionSessionDecryptPrekeyConstMeta =>
+  TaskConstMeta get kCrateApiSessionDecryptPrekeyConstMeta =>
       const TaskConstMeta(
         debugName: "session_decrypt_prekey",
         argNames: ["local", "remoteJid", "remoteDeviceId", "input"],
       );
 
   @override
-  Future<SignalDecryptResult> crateApiSessionSessionDecryptSignal({
+  Future<SignalDecryptResult> crateApiSessionDecryptSignal({
     required LocalIdentity local,
     required String remoteJid,
     required int remoteDeviceId,
@@ -736,14 +750,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_signal_decrypt_result,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiSessionSessionDecryptSignalConstMeta,
+        constMeta: kCrateApiSessionDecryptSignalConstMeta,
         argValues: [local, remoteJid, remoteDeviceId, session, ciphertext],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSessionSessionDecryptSignalConstMeta =>
+  TaskConstMeta get kCrateApiSessionDecryptSignalConstMeta =>
       const TaskConstMeta(
         debugName: "session_decrypt_signal",
         argNames: [
@@ -756,7 +770,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<EncryptResult> crateApiSessionSessionEncrypt({
+  Future<EncryptResult> crateApiSessionEncrypt({
     required LocalIdentity local,
     required String remoteJid,
     required int remoteDeviceId,
@@ -785,7 +799,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_encrypt_result,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiSessionSessionEncryptConstMeta,
+        constMeta: kCrateApiSessionEncryptConstMeta,
         argValues: [
           local,
           remoteJid,
@@ -799,21 +813,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiSessionSessionEncryptConstMeta =>
-      const TaskConstMeta(
-        debugName: "session_encrypt",
-        argNames: [
-          "local",
-          "remoteJid",
-          "remoteDeviceId",
-          "session",
-          "plaintext",
-          "nowMs",
-        ],
-      );
+  TaskConstMeta get kCrateApiSessionEncryptConstMeta => const TaskConstMeta(
+    debugName: "session_encrypt",
+    argNames: [
+      "local",
+      "remoteJid",
+      "remoteDeviceId",
+      "session",
+      "plaintext",
+      "nowMs",
+    ],
+  );
 
   @override
-  SessionInfo crateApiSessionSessionInfo({
+  SessionInfo libsignalOmemoBridgeSessionSessionInfo({
     required List<int> session,
     required PlatformInt64 nowMs,
   }) {
@@ -829,20 +842,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_session_info,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiSessionSessionInfoConstMeta,
+        constMeta: kLibsignalOmemoBridgeSessionSessionInfoConstMeta,
         argValues: [session, nowMs],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSessionSessionInfoConstMeta => const TaskConstMeta(
-    debugName: "session_info",
-    argNames: ["session", "nowMs"],
-  );
+  TaskConstMeta get kLibsignalOmemoBridgeSessionSessionInfoConstMeta =>
+      const TaskConstMeta(
+        debugName: "session_info",
+        argNames: ["session", "nowMs"],
+      );
 
   @override
-  Future<Uint8List> crateApiSessionSessionProcessBundle({
+  Future<Uint8List> crateApiSessionProcessBundle({
     required LocalIdentity local,
     required String remoteJid,
     required int remoteDeviceId,
@@ -871,14 +885,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_list_prim_u_8_strict,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiSessionSessionProcessBundleConstMeta,
+        constMeta: kCrateApiSessionProcessBundleConstMeta,
         argValues: [local, remoteJid, remoteDeviceId, session, bundle, nowMs],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiSessionSessionProcessBundleConstMeta =>
+  TaskConstMeta get kCrateApiSessionProcessBundleConstMeta =>
       const TaskConstMeta(
         debugName: "session_process_bundle",
         argNames: [
@@ -892,7 +906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<DualSignature> crateApiAuthSignBundle({
+  Future<DualSignature> crateApiSignBundle({
     required List<int> identityKeyPair,
     required List<int> pqIdentityKeyPair,
     required int signedPreKeyId,
@@ -919,7 +933,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_dual_signature,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiAuthSignBundleConstMeta,
+        constMeta: kCrateApiSignBundleConstMeta,
         argValues: [
           identityKeyPair,
           pqIdentityKeyPair,
@@ -932,7 +946,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiAuthSignBundleConstMeta => const TaskConstMeta(
+  TaskConstMeta get kCrateApiSignBundleConstMeta => const TaskConstMeta(
     debugName: "sign_bundle",
     argNames: [
       "identityKeyPair",
@@ -944,7 +958,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<DualSignature> crateApiAuthSignKexAuth({
+  Future<DualSignature> crateApiSignKexAuth({
     required String senderJid,
     required int senderDeviceId,
     required List<int> identityKeyPair,
@@ -971,7 +985,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_dual_signature,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiAuthSignKexAuthConstMeta,
+        constMeta: kCrateApiSignKexAuthConstMeta,
         argValues: [
           senderJid,
           senderDeviceId,
@@ -984,7 +998,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiAuthSignKexAuthConstMeta => const TaskConstMeta(
+  TaskConstMeta get kCrateApiSignKexAuthConstMeta => const TaskConstMeta(
     debugName: "sign_kex_auth",
     argNames: [
       "senderJid",
@@ -996,7 +1010,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  SignedPreKeyInfo crateApiKeysSignedPreKeyInfo({required List<int> record}) {
+  SignedPreKeyInfo libsignalOmemoBridgeKeysSignedPreKeyInfo({
+    required List<int> record,
+  }) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
@@ -1008,21 +1024,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_signed_pre_key_info,
           decodeErrorData: sse_decode_omemo_pq_error,
         ),
-        constMeta: kCrateApiKeysSignedPreKeyInfoConstMeta,
+        constMeta: kLibsignalOmemoBridgeKeysSignedPreKeyInfoConstMeta,
         argValues: [record],
         apiImpl: this,
       ),
     );
   }
 
-  TaskConstMeta get kCrateApiKeysSignedPreKeyInfoConstMeta =>
+  TaskConstMeta get kLibsignalOmemoBridgeKeysSignedPreKeyInfoConstMeta =>
       const TaskConstMeta(
         debugName: "signed_pre_key_info",
         argNames: ["record"],
       );
 
   @override
-  Future<bool> crateApiAuthVerifyBundle({
+  Future<bool> crateApiVerifyBundle({
     required List<int> identityKey,
     required List<int> pqIdentityKey,
     required DualSignature signature,
@@ -1051,7 +1067,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAuthVerifyBundleConstMeta,
+        constMeta: kCrateApiVerifyBundleConstMeta,
         argValues: [
           identityKey,
           pqIdentityKey,
@@ -1065,7 +1081,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiAuthVerifyBundleConstMeta => const TaskConstMeta(
+  TaskConstMeta get kCrateApiVerifyBundleConstMeta => const TaskConstMeta(
     debugName: "verify_bundle",
     argNames: [
       "identityKey",
@@ -1078,7 +1094,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
-  Future<bool> crateApiAuthVerifyKexAuth({
+  Future<bool> crateApiVerifyKexAuth({
     required String senderJid,
     required int senderDeviceId,
     required List<int> senderIdentityKey,
@@ -1107,7 +1123,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeSuccessData: sse_decode_bool,
           decodeErrorData: null,
         ),
-        constMeta: kCrateApiAuthVerifyKexAuthConstMeta,
+        constMeta: kCrateApiVerifyKexAuthConstMeta,
         argValues: [
           senderJid,
           senderDeviceId,
@@ -1121,7 +1137,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     );
   }
 
-  TaskConstMeta get kCrateApiAuthVerifyKexAuthConstMeta => const TaskConstMeta(
+  TaskConstMeta get kCrateApiVerifyKexAuthConstMeta => const TaskConstMeta(
     debugName: "verify_kex_auth",
     argNames: [
       "senderJid",

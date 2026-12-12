@@ -9,7 +9,7 @@ import 'dart:typed_data';
 import 'package:test/test.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
-import 'package:omemo_pq/src/rust/api/error.dart';
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/error.dart';
 
 void main() {
   setUpAll(OmemoPq.init);

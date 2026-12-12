@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 492306203;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1759211777;
 
 // Section: executor
 
@@ -47,7 +47,7 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
-fn wire__crate__api__auth__compute_kem_binding_impl(
+fn wire__libsignal_omemo_bridge__auth__compute_kem_binding_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -71,10 +71,10 @@ fn wire__crate__api__auth__compute_kem_binding_impl(
             let api_kem_signed_pre_key_id = <u32>::sse_decode(&mut deserializer);
             let api_kem_signed_pre_key_public = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_one_time =
-                <Vec<crate::api::auth::KemPreKeyPublic>>::sse_decode(&mut deserializer);
+                <Vec<libsignal_omemo_bridge::auth::KemPreKeyPublic>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
-                let output_ok = Ok::<_, ()>(crate::api::auth::compute_kem_binding(
+                let output_ok = Ok::<_, ()>(libsignal_omemo_bridge::auth::compute_kem_binding(
                     api_kem_signed_pre_key_id,
                     api_kem_signed_pre_key_public,
                     api_one_time,
@@ -84,7 +84,7 @@ fn wire__crate__api__auth__compute_kem_binding_impl(
         },
     )
 }
-fn wire__crate__api__payload__decrypt_sce_payload_impl(
+fn wire__libsignal_omemo_bridge__payload__decrypt_sce_payload_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -112,8 +112,8 @@ fn wire__crate__api__payload__decrypt_sce_payload_impl(
             let api_to_jid = <String>::sse_decode(&mut deserializer);
             let api_sid = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::payload::decrypt_sce_payload(
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok = libsignal_omemo_bridge::payload::decrypt_sce_payload(
                     api_payload,
                     api_message_key,
                     api_commit,
@@ -126,7 +126,7 @@ fn wire__crate__api__payload__decrypt_sce_payload_impl(
         },
     )
 }
-fn wire__crate__api__payload__encrypt_sce_payload_impl(
+fn wire__libsignal_omemo_bridge__payload__encrypt_sce_payload_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -153,8 +153,8 @@ fn wire__crate__api__payload__encrypt_sce_payload_impl(
             let api_to_jid = <String>::sse_decode(&mut deserializer);
             let api_sid = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::payload::encrypt_sce_payload(
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok = libsignal_omemo_bridge::payload::encrypt_sce_payload(
                     api_sce_xml,
                     api_message_key,
                     api_from_jid,
@@ -166,7 +166,7 @@ fn wire__crate__api__payload__encrypt_sce_payload_impl(
         },
     )
 }
-fn wire__crate__api__keys__generate_identity_key_pair_impl(
+fn wire__crate__api__generate_identity_key_pair_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -193,7 +193,7 @@ fn wire__crate__api__keys__generate_identity_key_pair_impl(
                 transform_result_sse::<_, ()>(
                     (move || async move {
                         let output_ok =
-                            Ok::<_, ()>(crate::api::keys::generate_identity_key_pair().await)?;
+                            Ok::<_, ()>(crate::api::generate_identity_key_pair().await)?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -202,7 +202,7 @@ fn wire__crate__api__keys__generate_identity_key_pair_impl(
         },
     )
 }
-fn wire__crate__api__keys__generate_kem_pre_keys_impl(
+fn wire__crate__api__generate_kem_pre_keys_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -230,9 +230,9 @@ fn wire__crate__api__keys__generate_kem_pre_keys_impl(
             let api_identity_key_pair = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
+                transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>(
                     (move || async move {
-                        let output_ok = crate::api::keys::generate_kem_pre_keys(
+                        let output_ok = crate::api::generate_kem_pre_keys(
                             api_start_id,
                             api_count,
                             api_timestamp_ms,
@@ -247,7 +247,7 @@ fn wire__crate__api__keys__generate_kem_pre_keys_impl(
         },
     )
 }
-fn wire__crate__api__keys__generate_pq_identity_key_pair_impl(
+fn wire__crate__api__generate_pq_identity_key_pair_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -274,7 +274,7 @@ fn wire__crate__api__keys__generate_pq_identity_key_pair_impl(
                 transform_result_sse::<_, ()>(
                     (move || async move {
                         let output_ok =
-                            Ok::<_, ()>(crate::api::keys::generate_pq_identity_key_pair().await)?;
+                            Ok::<_, ()>(crate::api::generate_pq_identity_key_pair().await)?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -283,7 +283,7 @@ fn wire__crate__api__keys__generate_pq_identity_key_pair_impl(
         },
     )
 }
-fn wire__crate__api__keys__generate_pre_keys_impl(
+fn wire__crate__api__generate_pre_keys_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -309,10 +309,10 @@ fn wire__crate__api__keys__generate_pre_keys_impl(
             let api_count = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
+                transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>(
                     (move || async move {
                         let output_ok =
-                            crate::api::keys::generate_pre_keys(api_start_id, api_count).await?;
+                            crate::api::generate_pre_keys(api_start_id, api_count).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -321,7 +321,7 @@ fn wire__crate__api__keys__generate_pre_keys_impl(
         },
     )
 }
-fn wire__crate__api__keys__generate_signed_pre_key_impl(
+fn wire__crate__api__generate_signed_pre_key_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -348,9 +348,9 @@ fn wire__crate__api__keys__generate_signed_pre_key_impl(
             let api_identity_key_pair = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
+                transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>(
                     (move || async move {
-                        let output_ok = crate::api::keys::generate_signed_pre_key(
+                        let output_ok = crate::api::generate_signed_pre_key(
                             api_id,
                             api_timestamp_ms,
                             api_identity_key_pair,
@@ -364,7 +364,7 @@ fn wire__crate__api__keys__generate_signed_pre_key_impl(
         },
     )
 }
-fn wire__crate__api__fingerprint__hybrid_fingerprint_impl(
+fn wire__libsignal_omemo_bridge__fingerprint__hybrid_fingerprint_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -388,17 +388,17 @@ fn wire__crate__api__fingerprint__hybrid_fingerprint_impl(
             let api_identity_key = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_pq_identity_key = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::fingerprint::hybrid_fingerprint(
-                    api_identity_key,
-                    api_pq_identity_key,
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok = libsignal_omemo_bridge::fingerprint::hybrid_fingerprint(
+                    &api_identity_key,
+                    &api_pq_identity_key,
                 )?;
                 std::result::Result::Ok(output_ok)
             })())
         },
     )
 }
-fn wire__crate__api__keys__identity_key_pair_public_impl(
+fn wire__libsignal_omemo_bridge__keys__identity_key_pair_public_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -421,14 +421,15 @@ fn wire__crate__api__keys__identity_key_pair_public_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_key_pair = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::keys::identity_key_pair_public(api_key_pair)?;
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok =
+                    libsignal_omemo_bridge::keys::identity_key_pair_public(&api_key_pair)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
     )
 }
-fn wire__crate__api__keys__kem_pre_key_info_impl(
+fn wire__libsignal_omemo_bridge__keys__kem_pre_key_info_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -451,14 +452,14 @@ fn wire__crate__api__keys__kem_pre_key_info_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_record = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::keys::kem_pre_key_info(api_record)?;
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok = libsignal_omemo_bridge::keys::kem_pre_key_info(api_record)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
     )
 }
-fn wire__crate__api__session__parse_prekey_message_impl(
+fn wire__libsignal_omemo_bridge__session__parse_prekey_message_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -481,14 +482,15 @@ fn wire__crate__api__session__parse_prekey_message_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_ciphertext = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::session::parse_prekey_message(api_ciphertext)?;
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok =
+                    libsignal_omemo_bridge::session::parse_prekey_message(api_ciphertext)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
     )
 }
-fn wire__crate__api__keys__pq_identity_key_pair_public_impl(
+fn wire__libsignal_omemo_bridge__keys__pq_identity_key_pair_public_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -511,14 +513,15 @@ fn wire__crate__api__keys__pq_identity_key_pair_public_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_key_pair = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::keys::pq_identity_key_pair_public(api_key_pair)?;
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok =
+                    libsignal_omemo_bridge::keys::pq_identity_key_pair_public(&api_key_pair)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
     )
 }
-fn wire__crate__api__keys__pre_key_info_impl(
+fn wire__libsignal_omemo_bridge__keys__pre_key_info_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -541,14 +544,14 @@ fn wire__crate__api__keys__pre_key_info_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_record = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::keys::pre_key_info(api_record)?;
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok = libsignal_omemo_bridge::keys::pre_key_info(api_record)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
     )
 }
-fn wire__crate__api__session__session_decrypt_prekey_impl(
+fn wire__crate__api__session_decrypt_prekey_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -570,16 +573,18 @@ fn wire__crate__api__session__session_decrypt_prekey_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_local = <crate::api::session::LocalIdentity>::sse_decode(&mut deserializer);
+            let api_local =
+                <libsignal_omemo_bridge::session::LocalIdentity>::sse_decode(&mut deserializer);
             let api_remote_jid = <String>::sse_decode(&mut deserializer);
             let api_remote_device_id = <u32>::sse_decode(&mut deserializer);
-            let api_input =
-                <crate::api::session::PreKeyDecryptInput>::sse_decode(&mut deserializer);
+            let api_input = <libsignal_omemo_bridge::session::PreKeyDecryptInput>::sse_decode(
+                &mut deserializer,
+            );
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
+                transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>(
                     (move || async move {
-                        let output_ok = crate::api::session::session_decrypt_prekey(
+                        let output_ok = crate::api::session_decrypt_prekey(
                             api_local,
                             api_remote_jid,
                             api_remote_device_id,
@@ -594,7 +599,7 @@ fn wire__crate__api__session__session_decrypt_prekey_impl(
         },
     )
 }
-fn wire__crate__api__session__session_decrypt_signal_impl(
+fn wire__crate__api__session_decrypt_signal_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -616,16 +621,17 @@ fn wire__crate__api__session__session_decrypt_signal_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_local = <crate::api::session::LocalIdentity>::sse_decode(&mut deserializer);
+            let api_local =
+                <libsignal_omemo_bridge::session::LocalIdentity>::sse_decode(&mut deserializer);
             let api_remote_jid = <String>::sse_decode(&mut deserializer);
             let api_remote_device_id = <u32>::sse_decode(&mut deserializer);
             let api_session = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_ciphertext = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
+                transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>(
                     (move || async move {
-                        let output_ok = crate::api::session::session_decrypt_signal(
+                        let output_ok = crate::api::session_decrypt_signal(
                             api_local,
                             api_remote_jid,
                             api_remote_device_id,
@@ -641,7 +647,7 @@ fn wire__crate__api__session__session_decrypt_signal_impl(
         },
     )
 }
-fn wire__crate__api__session__session_encrypt_impl(
+fn wire__crate__api__session_encrypt_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -663,7 +669,8 @@ fn wire__crate__api__session__session_encrypt_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_local = <crate::api::session::LocalIdentity>::sse_decode(&mut deserializer);
+            let api_local =
+                <libsignal_omemo_bridge::session::LocalIdentity>::sse_decode(&mut deserializer);
             let api_remote_jid = <String>::sse_decode(&mut deserializer);
             let api_remote_device_id = <u32>::sse_decode(&mut deserializer);
             let api_session = <Vec<u8>>::sse_decode(&mut deserializer);
@@ -671,9 +678,9 @@ fn wire__crate__api__session__session_encrypt_impl(
             let api_now_ms = <i64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
+                transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>(
                     (move || async move {
-                        let output_ok = crate::api::session::session_encrypt(
+                        let output_ok = crate::api::session_encrypt(
                             api_local,
                             api_remote_jid,
                             api_remote_device_id,
@@ -690,7 +697,7 @@ fn wire__crate__api__session__session_encrypt_impl(
         },
     )
 }
-fn wire__crate__api__session__session_info_impl(
+fn wire__libsignal_omemo_bridge__session__session_info_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -714,14 +721,15 @@ fn wire__crate__api__session__session_info_impl(
             let api_session = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_now_ms = <i64>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::session::session_info(api_session, api_now_ms)?;
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok =
+                    libsignal_omemo_bridge::session::session_info(api_session, api_now_ms)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
     )
 }
-fn wire__crate__api__session__session_process_bundle_impl(
+fn wire__crate__api__session_process_bundle_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -743,17 +751,19 @@ fn wire__crate__api__session__session_process_bundle_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_local = <crate::api::session::LocalIdentity>::sse_decode(&mut deserializer);
+            let api_local =
+                <libsignal_omemo_bridge::session::LocalIdentity>::sse_decode(&mut deserializer);
             let api_remote_jid = <String>::sse_decode(&mut deserializer);
             let api_remote_device_id = <u32>::sse_decode(&mut deserializer);
             let api_session = <Option<Vec<u8>>>::sse_decode(&mut deserializer);
-            let api_bundle = <crate::api::session::PreKeyBundleData>::sse_decode(&mut deserializer);
+            let api_bundle =
+                <libsignal_omemo_bridge::session::PreKeyBundleData>::sse_decode(&mut deserializer);
             let api_now_ms = <i64>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
+                transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>(
                     (move || async move {
-                        let output_ok = crate::api::session::session_process_bundle(
+                        let output_ok = crate::api::session_process_bundle(
                             api_local,
                             api_remote_jid,
                             api_remote_device_id,
@@ -770,7 +780,7 @@ fn wire__crate__api__session__session_process_bundle_impl(
         },
     )
 }
-fn wire__crate__api__auth__sign_bundle_impl(
+fn wire__crate__api__sign_bundle_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -799,9 +809,9 @@ fn wire__crate__api__auth__sign_bundle_impl(
             let api_kem_binding = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
+                transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>(
                     (move || async move {
-                        let output_ok = crate::api::auth::sign_bundle(
+                        let output_ok = crate::api::sign_bundle(
                             api_identity_key_pair,
                             api_pq_identity_key_pair,
                             api_signed_pre_key_id,
@@ -817,7 +827,7 @@ fn wire__crate__api__auth__sign_bundle_impl(
         },
     )
 }
-fn wire__crate__api__auth__sign_kex_auth_impl(
+fn wire__crate__api__sign_kex_auth_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -843,12 +853,13 @@ fn wire__crate__api__auth__sign_kex_auth_impl(
             let api_sender_device_id = <u32>::sse_decode(&mut deserializer);
             let api_identity_key_pair = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_pq_identity_key_pair = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_keys = <Vec<crate::api::auth::KexAuthKey>>::sse_decode(&mut deserializer);
+            let api_keys =
+                <Vec<libsignal_omemo_bridge::auth::KexAuthKey>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
-                transform_result_sse::<_, crate::api::error::OmemoPqError>(
+                transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>(
                     (move || async move {
-                        let output_ok = crate::api::auth::sign_kex_auth(
+                        let output_ok = crate::api::sign_kex_auth(
                             api_sender_jid,
                             api_sender_device_id,
                             api_identity_key_pair,
@@ -864,7 +875,7 @@ fn wire__crate__api__auth__sign_kex_auth_impl(
         },
     )
 }
-fn wire__crate__api__keys__signed_pre_key_info_impl(
+fn wire__libsignal_omemo_bridge__keys__signed_pre_key_info_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
     data_len_: i32,
@@ -887,14 +898,14 @@ fn wire__crate__api__keys__signed_pre_key_info_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_record = <Vec<u8>>::sse_decode(&mut deserializer);
             deserializer.end();
-            transform_result_sse::<_, crate::api::error::OmemoPqError>((move || {
-                let output_ok = crate::api::keys::signed_pre_key_info(api_record)?;
+            transform_result_sse::<_, libsignal_omemo_bridge::error::OmemoPqError>((move || {
+                let output_ok = libsignal_omemo_bridge::keys::signed_pre_key_info(api_record)?;
                 std::result::Result::Ok(output_ok)
             })())
         },
     )
 }
-fn wire__crate__api__auth__verify_bundle_impl(
+fn wire__crate__api__verify_bundle_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -918,7 +929,8 @@ fn wire__crate__api__auth__verify_bundle_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_identity_key = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_pq_identity_key = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_signature = <crate::api::auth::DualSignature>::sse_decode(&mut deserializer);
+            let api_signature =
+                <libsignal_omemo_bridge::auth::DualSignature>::sse_decode(&mut deserializer);
             let api_signed_pre_key_id = <u32>::sse_decode(&mut deserializer);
             let api_signed_pre_key_public = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_kem_binding = <Vec<u8>>::sse_decode(&mut deserializer);
@@ -927,7 +939,7 @@ fn wire__crate__api__auth__verify_bundle_impl(
                 transform_result_sse::<_, ()>(
                     (move || async move {
                         let output_ok = Ok::<_, ()>(
-                            crate::api::auth::verify_bundle(
+                            crate::api::verify_bundle(
                                 api_identity_key,
                                 api_pq_identity_key,
                                 api_signature,
@@ -945,7 +957,7 @@ fn wire__crate__api__auth__verify_bundle_impl(
         },
     )
 }
-fn wire__crate__api__auth__verify_kex_auth_impl(
+fn wire__crate__api__verify_kex_auth_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -971,14 +983,16 @@ fn wire__crate__api__auth__verify_kex_auth_impl(
             let api_sender_device_id = <u32>::sse_decode(&mut deserializer);
             let api_sender_identity_key = <Vec<u8>>::sse_decode(&mut deserializer);
             let api_sender_pq_identity_key = <Vec<u8>>::sse_decode(&mut deserializer);
-            let api_signature = <crate::api::auth::DualSignature>::sse_decode(&mut deserializer);
-            let api_keys = <Vec<crate::api::auth::KexAuthKey>>::sse_decode(&mut deserializer);
+            let api_signature =
+                <libsignal_omemo_bridge::auth::DualSignature>::sse_decode(&mut deserializer);
+            let api_keys =
+                <Vec<libsignal_omemo_bridge::auth::KexAuthKey>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, ()>(
                     (move || async move {
                         let output_ok = Ok::<_, ()>(
-                            crate::api::auth::verify_kex_auth(
+                            crate::api::verify_kex_auth(
                                 api_sender_jid,
                                 api_sender_device_id,
                                 api_sender_identity_key,
@@ -997,6 +1011,134 @@ fn wire__crate__api__auth__verify_kex_auth_impl(
     )
 }
 
+// Section: static_checks
+
+#[allow(clippy::unnecessary_literal_unwrap)]
+const _: fn() = || {
+    {
+        let DualSignature = None::<libsignal_omemo_bridge::auth::DualSignature>.unwrap();
+        let _: Vec<u8> = DualSignature.pq_signature;
+        let _: Vec<u8> = DualSignature.ik_signature;
+    }
+    {
+        let EncryptResult = None::<libsignal_omemo_bridge::session::EncryptResult>.unwrap();
+        let _: bool = EncryptResult.prekey;
+        let _: Vec<u8> = EncryptResult.ciphertext;
+        let _: Vec<u8> = EncryptResult.session;
+    }
+    {
+        let KemPreKeyInfo = None::<libsignal_omemo_bridge::keys::KemPreKeyInfo>.unwrap();
+        let _: u32 = KemPreKeyInfo.id;
+        let _: i64 = KemPreKeyInfo.timestamp_ms;
+        let _: Vec<u8> = KemPreKeyInfo.public_key;
+        let _: Vec<u8> = KemPreKeyInfo.signature;
+    }
+    {
+        let KemPreKeyPublic = None::<libsignal_omemo_bridge::auth::KemPreKeyPublic>.unwrap();
+        let _: u32 = KemPreKeyPublic.id;
+        let _: Vec<u8> = KemPreKeyPublic.public_key;
+    }
+    {
+        let KemPreKeyUse = None::<libsignal_omemo_bridge::session::KemPreKeyUse>.unwrap();
+        let _: u32 = KemPreKeyUse.kem_pre_key_id;
+        let _: u32 = KemPreKeyUse.signed_pre_key_id;
+        let _: Vec<u8> = KemPreKeyUse.base_key;
+    }
+    {
+        let KexAuthKey = None::<libsignal_omemo_bridge::auth::KexAuthKey>.unwrap();
+        let _: String = KexAuthKey.recipient_jid;
+        let _: u32 = KexAuthKey.recipient_device_id;
+        let _: Vec<u8> = KexAuthKey.prekey_message;
+    }
+    {
+        let LocalIdentity = None::<libsignal_omemo_bridge::session::LocalIdentity>.unwrap();
+        let _: Vec<u8> = LocalIdentity.identity_key_pair;
+        let _: String = LocalIdentity.jid;
+        let _: u32 = LocalIdentity.device_id;
+    }
+    {
+        let OmemoPqError = None::<libsignal_omemo_bridge::error::OmemoPqError>.unwrap();
+        let _: libsignal_omemo_bridge::error::OmemoPqErrorKind = OmemoPqError.kind;
+        let _: String = OmemoPqError.message;
+    }
+    {
+        let PreKeyBundleData = None::<libsignal_omemo_bridge::session::PreKeyBundleData>.unwrap();
+        let _: Option<u32> = PreKeyBundleData.pre_key_id;
+        let _: Option<Vec<u8>> = PreKeyBundleData.pre_key_public;
+        let _: u32 = PreKeyBundleData.signed_pre_key_id;
+        let _: Vec<u8> = PreKeyBundleData.signed_pre_key_public;
+        let _: Vec<u8> = PreKeyBundleData.signed_pre_key_signature;
+        let _: u32 = PreKeyBundleData.kem_pre_key_id;
+        let _: Vec<u8> = PreKeyBundleData.kem_pre_key_public;
+        let _: Vec<u8> = PreKeyBundleData.kem_pre_key_signature;
+        let _: Vec<u8> = PreKeyBundleData.identity_key;
+        let _: Vec<u8> = PreKeyBundleData.pq_identity_key;
+        let _: Vec<u8> = PreKeyBundleData.pq_signature;
+        let _: Vec<u8> = PreKeyBundleData.ik_signature;
+        let _: Vec<u8> = PreKeyBundleData.kem_binding;
+    }
+    {
+        let PreKeyDecryptInput =
+            None::<libsignal_omemo_bridge::session::PreKeyDecryptInput>.unwrap();
+        let _: Option<Vec<u8>> = PreKeyDecryptInput.session;
+        let _: Vec<u8> = PreKeyDecryptInput.ciphertext;
+        let _: Option<Vec<u8>> = PreKeyDecryptInput.signed_pre_key;
+        let _: Option<Vec<u8>> = PreKeyDecryptInput.pre_key;
+        let _: Option<Vec<u8>> = PreKeyDecryptInput.kem_pre_key;
+        let _: Vec<libsignal_omemo_bridge::session::KemPreKeyUse> =
+            PreKeyDecryptInput.last_resort_uses;
+    }
+    {
+        let PreKeyDecryptResult =
+            None::<libsignal_omemo_bridge::session::PreKeyDecryptResult>.unwrap();
+        let _: Vec<u8> = PreKeyDecryptResult.plaintext;
+        let _: Vec<u8> = PreKeyDecryptResult.session;
+        let _: Vec<u8> = PreKeyDecryptResult.remote_identity_key;
+        let _: Option<u32> = PreKeyDecryptResult.consumed_pre_key_id;
+        let _: Option<libsignal_omemo_bridge::session::KemPreKeyUse> =
+            PreKeyDecryptResult.kem_pre_key_use;
+    }
+    {
+        let PreKeyInfo = None::<libsignal_omemo_bridge::keys::PreKeyInfo>.unwrap();
+        let _: u32 = PreKeyInfo.id;
+        let _: Vec<u8> = PreKeyInfo.public_key;
+    }
+    {
+        let PreKeyMessageInfo = None::<libsignal_omemo_bridge::session::PreKeyMessageInfo>.unwrap();
+        let _: Option<u32> = PreKeyMessageInfo.pre_key_id;
+        let _: u32 = PreKeyMessageInfo.signed_pre_key_id;
+        let _: Option<u32> = PreKeyMessageInfo.kem_pre_key_id;
+        let _: Vec<u8> = PreKeyMessageInfo.base_key;
+        let _: Vec<u8> = PreKeyMessageInfo.identity_key;
+    }
+    {
+        let SealedPayload = None::<libsignal_omemo_bridge::payload::SealedPayload>.unwrap();
+        let _: Vec<u8> = SealedPayload.payload;
+        let _: Vec<u8> = SealedPayload.commit;
+    }
+    {
+        let SessionInfo = None::<libsignal_omemo_bridge::session::SessionInfo>.unwrap();
+        let _: Option<Vec<u8>> = SessionInfo.remote_identity_key;
+        let _: bool = SessionInfo.usable;
+    }
+    {
+        let SignalDecryptResult =
+            None::<libsignal_omemo_bridge::session::SignalDecryptResult>.unwrap();
+        let _: Vec<u8> = SignalDecryptResult.plaintext;
+        let _: Vec<u8> = SignalDecryptResult.session;
+        let _: Vec<u8> = SignalDecryptResult.remote_identity_key;
+        let _: u32 = SignalDecryptResult.counter;
+        let _: Vec<u8> = SignalDecryptResult.ratchet_key;
+    }
+    {
+        let SignedPreKeyInfo = None::<libsignal_omemo_bridge::keys::SignedPreKeyInfo>.unwrap();
+        let _: u32 = SignedPreKeyInfo.id;
+        let _: i64 = SignedPreKeyInfo.timestamp_ms;
+        let _: Vec<u8> = SignedPreKeyInfo.public_key;
+        let _: Vec<u8> = SignedPreKeyInfo.signature;
+    }
+};
+
 // Section: dart2rust
 
 impl SseDecode for String {
@@ -1014,25 +1156,25 @@ impl SseDecode for bool {
     }
 }
 
-impl SseDecode for crate::api::auth::DualSignature {
+impl SseDecode for libsignal_omemo_bridge::auth::DualSignature {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_pqSignature = <Vec<u8>>::sse_decode(deserializer);
         let mut var_ikSignature = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::auth::DualSignature {
+        return libsignal_omemo_bridge::auth::DualSignature {
             pq_signature: var_pqSignature,
             ik_signature: var_ikSignature,
         };
     }
 }
 
-impl SseDecode for crate::api::session::EncryptResult {
+impl SseDecode for libsignal_omemo_bridge::session::EncryptResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_prekey = <bool>::sse_decode(deserializer);
         let mut var_ciphertext = <Vec<u8>>::sse_decode(deserializer);
         let mut var_session = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::session::EncryptResult {
+        return libsignal_omemo_bridge::session::EncryptResult {
             prekey: var_prekey,
             ciphertext: var_ciphertext,
             session: var_session,
@@ -1054,14 +1196,14 @@ impl SseDecode for i64 {
     }
 }
 
-impl SseDecode for crate::api::keys::KemPreKeyInfo {
+impl SseDecode for libsignal_omemo_bridge::keys::KemPreKeyInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <u32>::sse_decode(deserializer);
         let mut var_timestampMs = <i64>::sse_decode(deserializer);
         let mut var_publicKey = <Vec<u8>>::sse_decode(deserializer);
         let mut var_signature = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::keys::KemPreKeyInfo {
+        return libsignal_omemo_bridge::keys::KemPreKeyInfo {
             id: var_id,
             timestamp_ms: var_timestampMs,
             public_key: var_publicKey,
@@ -1070,25 +1212,25 @@ impl SseDecode for crate::api::keys::KemPreKeyInfo {
     }
 }
 
-impl SseDecode for crate::api::auth::KemPreKeyPublic {
+impl SseDecode for libsignal_omemo_bridge::auth::KemPreKeyPublic {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <u32>::sse_decode(deserializer);
         let mut var_publicKey = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::auth::KemPreKeyPublic {
+        return libsignal_omemo_bridge::auth::KemPreKeyPublic {
             id: var_id,
             public_key: var_publicKey,
         };
     }
 }
 
-impl SseDecode for crate::api::session::KemPreKeyUse {
+impl SseDecode for libsignal_omemo_bridge::session::KemPreKeyUse {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_kemPreKeyId = <u32>::sse_decode(deserializer);
         let mut var_signedPreKeyId = <u32>::sse_decode(deserializer);
         let mut var_baseKey = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::session::KemPreKeyUse {
+        return libsignal_omemo_bridge::session::KemPreKeyUse {
             kem_pre_key_id: var_kemPreKeyId,
             signed_pre_key_id: var_signedPreKeyId,
             base_key: var_baseKey,
@@ -1096,13 +1238,13 @@ impl SseDecode for crate::api::session::KemPreKeyUse {
     }
 }
 
-impl SseDecode for crate::api::auth::KexAuthKey {
+impl SseDecode for libsignal_omemo_bridge::auth::KexAuthKey {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_recipientJid = <String>::sse_decode(deserializer);
         let mut var_recipientDeviceId = <u32>::sse_decode(deserializer);
         let mut var_prekeyMessage = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::auth::KexAuthKey {
+        return libsignal_omemo_bridge::auth::KexAuthKey {
             recipient_jid: var_recipientJid,
             recipient_device_id: var_recipientDeviceId,
             prekey_message: var_prekeyMessage,
@@ -1110,13 +1252,13 @@ impl SseDecode for crate::api::auth::KexAuthKey {
     }
 }
 
-impl SseDecode for Vec<crate::api::auth::KemPreKeyPublic> {
+impl SseDecode for Vec<libsignal_omemo_bridge::auth::KemPreKeyPublic> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
-            ans_.push(<crate::api::auth::KemPreKeyPublic>::sse_decode(
+            ans_.push(<libsignal_omemo_bridge::auth::KemPreKeyPublic>::sse_decode(
                 deserializer,
             ));
         }
@@ -1124,13 +1266,13 @@ impl SseDecode for Vec<crate::api::auth::KemPreKeyPublic> {
     }
 }
 
-impl SseDecode for Vec<crate::api::session::KemPreKeyUse> {
+impl SseDecode for Vec<libsignal_omemo_bridge::session::KemPreKeyUse> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
-            ans_.push(<crate::api::session::KemPreKeyUse>::sse_decode(
+            ans_.push(<libsignal_omemo_bridge::session::KemPreKeyUse>::sse_decode(
                 deserializer,
             ));
         }
@@ -1138,13 +1280,15 @@ impl SseDecode for Vec<crate::api::session::KemPreKeyUse> {
     }
 }
 
-impl SseDecode for Vec<crate::api::auth::KexAuthKey> {
+impl SseDecode for Vec<libsignal_omemo_bridge::auth::KexAuthKey> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
-            ans_.push(<crate::api::auth::KexAuthKey>::sse_decode(deserializer));
+            ans_.push(<libsignal_omemo_bridge::auth::KexAuthKey>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -1162,41 +1306,41 @@ impl SseDecode for Vec<u8> {
     }
 }
 
-impl SseDecode for Vec<(crate::api::keys::KemPreKeyInfo, Vec<u8>)> {
+impl SseDecode for Vec<(libsignal_omemo_bridge::keys::KemPreKeyInfo, Vec<u8>)> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
-            ans_.push(<(crate::api::keys::KemPreKeyInfo, Vec<u8>)>::sse_decode(
-                deserializer,
-            ));
+            ans_.push(
+                <(libsignal_omemo_bridge::keys::KemPreKeyInfo, Vec<u8>)>::sse_decode(deserializer),
+            );
         }
         return ans_;
     }
 }
 
-impl SseDecode for Vec<(crate::api::keys::PreKeyInfo, Vec<u8>)> {
+impl SseDecode for Vec<(libsignal_omemo_bridge::keys::PreKeyInfo, Vec<u8>)> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
-            ans_.push(<(crate::api::keys::PreKeyInfo, Vec<u8>)>::sse_decode(
-                deserializer,
-            ));
+            ans_.push(
+                <(libsignal_omemo_bridge::keys::PreKeyInfo, Vec<u8>)>::sse_decode(deserializer),
+            );
         }
         return ans_;
     }
 }
 
-impl SseDecode for crate::api::session::LocalIdentity {
+impl SseDecode for libsignal_omemo_bridge::session::LocalIdentity {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_identityKeyPair = <Vec<u8>>::sse_decode(deserializer);
         let mut var_jid = <String>::sse_decode(deserializer);
         let mut var_deviceId = <u32>::sse_decode(deserializer);
-        return crate::api::session::LocalIdentity {
+        return libsignal_omemo_bridge::session::LocalIdentity {
             identity_key_pair: var_identityKeyPair,
             jid: var_jid,
             device_id: var_deviceId,
@@ -1204,47 +1348,48 @@ impl SseDecode for crate::api::session::LocalIdentity {
     }
 }
 
-impl SseDecode for crate::api::error::OmemoPqError {
+impl SseDecode for libsignal_omemo_bridge::error::OmemoPqError {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_kind = <crate::api::error::OmemoPqErrorKind>::sse_decode(deserializer);
+        let mut var_kind =
+            <libsignal_omemo_bridge::error::OmemoPqErrorKind>::sse_decode(deserializer);
         let mut var_message = <String>::sse_decode(deserializer);
-        return crate::api::error::OmemoPqError {
+        return libsignal_omemo_bridge::error::OmemoPqError {
             kind: var_kind,
             message: var_message,
         };
     }
 }
 
-impl SseDecode for crate::api::error::OmemoPqErrorKind {
+impl SseDecode for libsignal_omemo_bridge::error::OmemoPqErrorKind {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <i32>::sse_decode(deserializer);
         return match inner {
-            0 => crate::api::error::OmemoPqErrorKind::InvalidArgument,
-            1 => crate::api::error::OmemoPqErrorKind::InvalidKey,
-            2 => crate::api::error::OmemoPqErrorKind::InvalidMessage,
-            3 => crate::api::error::OmemoPqErrorKind::DuplicatedMessage,
-            4 => crate::api::error::OmemoPqErrorKind::SessionNotFound,
-            5 => crate::api::error::OmemoPqErrorKind::UntrustedIdentity,
-            6 => crate::api::error::OmemoPqErrorKind::InvalidPreKeyId,
-            7 => crate::api::error::OmemoPqErrorKind::InvalidSignedPreKeyId,
-            8 => crate::api::error::OmemoPqErrorKind::InvalidKyberPreKeyId,
-            9 => crate::api::error::OmemoPqErrorKind::SignatureValidationFailed,
-            10 => crate::api::error::OmemoPqErrorKind::ReusedBaseKey,
-            11 => crate::api::error::OmemoPqErrorKind::LegacyCiphertextVersion,
-            12 => crate::api::error::OmemoPqErrorKind::InvalidState,
-            13 => crate::api::error::OmemoPqErrorKind::PayloadAuthentication,
+            0 => libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidArgument,
+            1 => libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidKey,
+            2 => libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidMessage,
+            3 => libsignal_omemo_bridge::error::OmemoPqErrorKind::DuplicatedMessage,
+            4 => libsignal_omemo_bridge::error::OmemoPqErrorKind::SessionNotFound,
+            5 => libsignal_omemo_bridge::error::OmemoPqErrorKind::UntrustedIdentity,
+            6 => libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidPreKeyId,
+            7 => libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidSignedPreKeyId,
+            8 => libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidKyberPreKeyId,
+            9 => libsignal_omemo_bridge::error::OmemoPqErrorKind::SignatureValidationFailed,
+            10 => libsignal_omemo_bridge::error::OmemoPqErrorKind::ReusedBaseKey,
+            11 => libsignal_omemo_bridge::error::OmemoPqErrorKind::LegacyCiphertextVersion,
+            12 => libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidState,
+            13 => libsignal_omemo_bridge::error::OmemoPqErrorKind::PayloadAuthentication,
             _ => unreachable!("Invalid variant for OmemoPqErrorKind: {}", inner),
         };
     }
 }
 
-impl SseDecode for Option<crate::api::session::KemPreKeyUse> {
+impl SseDecode for Option<libsignal_omemo_bridge::session::KemPreKeyUse> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
-            return Some(<crate::api::session::KemPreKeyUse>::sse_decode(
+            return Some(<libsignal_omemo_bridge::session::KemPreKeyUse>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -1275,7 +1420,7 @@ impl SseDecode for Option<Vec<u8>> {
     }
 }
 
-impl SseDecode for crate::api::session::PreKeyBundleData {
+impl SseDecode for libsignal_omemo_bridge::session::PreKeyBundleData {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_preKeyId = <Option<u32>>::sse_decode(deserializer);
@@ -1291,7 +1436,7 @@ impl SseDecode for crate::api::session::PreKeyBundleData {
         let mut var_pqSignature = <Vec<u8>>::sse_decode(deserializer);
         let mut var_ikSignature = <Vec<u8>>::sse_decode(deserializer);
         let mut var_kemBinding = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::session::PreKeyBundleData {
+        return libsignal_omemo_bridge::session::PreKeyBundleData {
             pre_key_id: var_preKeyId,
             pre_key_public: var_preKeyPublic,
             signed_pre_key_id: var_signedPreKeyId,
@@ -1309,7 +1454,7 @@ impl SseDecode for crate::api::session::PreKeyBundleData {
     }
 }
 
-impl SseDecode for crate::api::session::PreKeyDecryptInput {
+impl SseDecode for libsignal_omemo_bridge::session::PreKeyDecryptInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_session = <Option<Vec<u8>>>::sse_decode(deserializer);
@@ -1318,8 +1463,8 @@ impl SseDecode for crate::api::session::PreKeyDecryptInput {
         let mut var_preKey = <Option<Vec<u8>>>::sse_decode(deserializer);
         let mut var_kemPreKey = <Option<Vec<u8>>>::sse_decode(deserializer);
         let mut var_lastResortUses =
-            <Vec<crate::api::session::KemPreKeyUse>>::sse_decode(deserializer);
-        return crate::api::session::PreKeyDecryptInput {
+            <Vec<libsignal_omemo_bridge::session::KemPreKeyUse>>::sse_decode(deserializer);
+        return libsignal_omemo_bridge::session::PreKeyDecryptInput {
             session: var_session,
             ciphertext: var_ciphertext,
             signed_pre_key: var_signedPreKey,
@@ -1330,7 +1475,7 @@ impl SseDecode for crate::api::session::PreKeyDecryptInput {
     }
 }
 
-impl SseDecode for crate::api::session::PreKeyDecryptResult {
+impl SseDecode for libsignal_omemo_bridge::session::PreKeyDecryptResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_plaintext = <Vec<u8>>::sse_decode(deserializer);
@@ -1338,8 +1483,8 @@ impl SseDecode for crate::api::session::PreKeyDecryptResult {
         let mut var_remoteIdentityKey = <Vec<u8>>::sse_decode(deserializer);
         let mut var_consumedPreKeyId = <Option<u32>>::sse_decode(deserializer);
         let mut var_kemPreKeyUse =
-            <Option<crate::api::session::KemPreKeyUse>>::sse_decode(deserializer);
-        return crate::api::session::PreKeyDecryptResult {
+            <Option<libsignal_omemo_bridge::session::KemPreKeyUse>>::sse_decode(deserializer);
+        return libsignal_omemo_bridge::session::PreKeyDecryptResult {
             plaintext: var_plaintext,
             session: var_session,
             remote_identity_key: var_remoteIdentityKey,
@@ -1349,19 +1494,19 @@ impl SseDecode for crate::api::session::PreKeyDecryptResult {
     }
 }
 
-impl SseDecode for crate::api::keys::PreKeyInfo {
+impl SseDecode for libsignal_omemo_bridge::keys::PreKeyInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <u32>::sse_decode(deserializer);
         let mut var_publicKey = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::keys::PreKeyInfo {
+        return libsignal_omemo_bridge::keys::PreKeyInfo {
             id: var_id,
             public_key: var_publicKey,
         };
     }
 }
 
-impl SseDecode for crate::api::session::PreKeyMessageInfo {
+impl SseDecode for libsignal_omemo_bridge::session::PreKeyMessageInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_preKeyId = <Option<u32>>::sse_decode(deserializer);
@@ -1369,7 +1514,7 @@ impl SseDecode for crate::api::session::PreKeyMessageInfo {
         let mut var_kemPreKeyId = <Option<u32>>::sse_decode(deserializer);
         let mut var_baseKey = <Vec<u8>>::sse_decode(deserializer);
         let mut var_identityKey = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::session::PreKeyMessageInfo {
+        return libsignal_omemo_bridge::session::PreKeyMessageInfo {
             pre_key_id: var_preKeyId,
             signed_pre_key_id: var_signedPreKeyId,
             kem_pre_key_id: var_kemPreKeyId,
@@ -1379,58 +1524,60 @@ impl SseDecode for crate::api::session::PreKeyMessageInfo {
     }
 }
 
-impl SseDecode for (crate::api::keys::KemPreKeyInfo, Vec<u8>) {
+impl SseDecode for (libsignal_omemo_bridge::keys::KemPreKeyInfo, Vec<u8>) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_field0 = <crate::api::keys::KemPreKeyInfo>::sse_decode(deserializer);
+        let mut var_field0 =
+            <libsignal_omemo_bridge::keys::KemPreKeyInfo>::sse_decode(deserializer);
         let mut var_field1 = <Vec<u8>>::sse_decode(deserializer);
         return (var_field0, var_field1);
     }
 }
 
-impl SseDecode for (crate::api::keys::PreKeyInfo, Vec<u8>) {
+impl SseDecode for (libsignal_omemo_bridge::keys::PreKeyInfo, Vec<u8>) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_field0 = <crate::api::keys::PreKeyInfo>::sse_decode(deserializer);
+        let mut var_field0 = <libsignal_omemo_bridge::keys::PreKeyInfo>::sse_decode(deserializer);
         let mut var_field1 = <Vec<u8>>::sse_decode(deserializer);
         return (var_field0, var_field1);
     }
 }
 
-impl SseDecode for (crate::api::keys::SignedPreKeyInfo, Vec<u8>) {
+impl SseDecode for (libsignal_omemo_bridge::keys::SignedPreKeyInfo, Vec<u8>) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_field0 = <crate::api::keys::SignedPreKeyInfo>::sse_decode(deserializer);
+        let mut var_field0 =
+            <libsignal_omemo_bridge::keys::SignedPreKeyInfo>::sse_decode(deserializer);
         let mut var_field1 = <Vec<u8>>::sse_decode(deserializer);
         return (var_field0, var_field1);
     }
 }
 
-impl SseDecode for crate::api::payload::SealedPayload {
+impl SseDecode for libsignal_omemo_bridge::payload::SealedPayload {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_payload = <Vec<u8>>::sse_decode(deserializer);
         let mut var_commit = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::payload::SealedPayload {
+        return libsignal_omemo_bridge::payload::SealedPayload {
             payload: var_payload,
             commit: var_commit,
         };
     }
 }
 
-impl SseDecode for crate::api::session::SessionInfo {
+impl SseDecode for libsignal_omemo_bridge::session::SessionInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_remoteIdentityKey = <Option<Vec<u8>>>::sse_decode(deserializer);
         let mut var_usable = <bool>::sse_decode(deserializer);
-        return crate::api::session::SessionInfo {
+        return libsignal_omemo_bridge::session::SessionInfo {
             remote_identity_key: var_remoteIdentityKey,
             usable: var_usable,
         };
     }
 }
 
-impl SseDecode for crate::api::session::SignalDecryptResult {
+impl SseDecode for libsignal_omemo_bridge::session::SignalDecryptResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_plaintext = <Vec<u8>>::sse_decode(deserializer);
@@ -1438,7 +1585,7 @@ impl SseDecode for crate::api::session::SignalDecryptResult {
         let mut var_remoteIdentityKey = <Vec<u8>>::sse_decode(deserializer);
         let mut var_counter = <u32>::sse_decode(deserializer);
         let mut var_ratchetKey = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::session::SignalDecryptResult {
+        return libsignal_omemo_bridge::session::SignalDecryptResult {
             plaintext: var_plaintext,
             session: var_session,
             remote_identity_key: var_remoteIdentityKey,
@@ -1448,14 +1595,14 @@ impl SseDecode for crate::api::session::SignalDecryptResult {
     }
 }
 
-impl SseDecode for crate::api::keys::SignedPreKeyInfo {
+impl SseDecode for libsignal_omemo_bridge::keys::SignedPreKeyInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_id = <u32>::sse_decode(deserializer);
         let mut var_timestampMs = <i64>::sse_decode(deserializer);
         let mut var_publicKey = <Vec<u8>>::sse_decode(deserializer);
         let mut var_signature = <Vec<u8>>::sse_decode(deserializer);
-        return crate::api::keys::SignedPreKeyInfo {
+        return libsignal_omemo_bridge::keys::SignedPreKeyInfo {
             id: var_id,
             timestamp_ms: var_timestampMs,
             public_key: var_publicKey,
@@ -1492,46 +1639,21 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        4 => wire__crate__api__keys__generate_identity_key_pair_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        5 => wire__crate__api__keys__generate_kem_pre_keys_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__keys__generate_pq_identity_key_pair_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        7 => wire__crate__api__keys__generate_pre_keys_impl(port, ptr, rust_vec_len, data_len),
-        8 => {
-            wire__crate__api__keys__generate_signed_pre_key_impl(port, ptr, rust_vec_len, data_len)
+        4 => wire__crate__api__generate_identity_key_pair_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__generate_kem_pre_keys_impl(port, ptr, rust_vec_len, data_len),
+        6 => {
+            wire__crate__api__generate_pq_identity_key_pair_impl(port, ptr, rust_vec_len, data_len)
         }
-        15 => wire__crate__api__session__session_decrypt_prekey_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        16 => wire__crate__api__session__session_decrypt_signal_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        17 => wire__crate__api__session__session_encrypt_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__session__session_process_bundle_impl(
-            port,
-            ptr,
-            rust_vec_len,
-            data_len,
-        ),
-        20 => wire__crate__api__auth__sign_bundle_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__auth__sign_kex_auth_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__auth__verify_bundle_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__auth__verify_kex_auth_impl(port, ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__generate_pre_keys_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__generate_signed_pre_key_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__session_decrypt_prekey_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__session_decrypt_signal_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__session_encrypt_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__session_process_bundle_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__sign_bundle_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__sign_kex_auth_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__verify_bundle_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__verify_kex_auth_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1544,17 +1666,51 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__auth__compute_kem_binding_impl(ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__payload__decrypt_sce_payload_impl(ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__payload__encrypt_sce_payload_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__fingerprint__hybrid_fingerprint_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__keys__identity_key_pair_public_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__keys__kem_pre_key_info_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__session__parse_prekey_message_impl(ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__keys__pq_identity_key_pair_public_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__keys__pre_key_info_impl(ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__session__session_info_impl(ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__keys__signed_pre_key_info_impl(ptr, rust_vec_len, data_len),
+        1 => wire__libsignal_omemo_bridge__auth__compute_kem_binding_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        2 => wire__libsignal_omemo_bridge__payload__decrypt_sce_payload_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        3 => wire__libsignal_omemo_bridge__payload__encrypt_sce_payload_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        9 => wire__libsignal_omemo_bridge__fingerprint__hybrid_fingerprint_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        10 => wire__libsignal_omemo_bridge__keys__identity_key_pair_public_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        11 => {
+            wire__libsignal_omemo_bridge__keys__kem_pre_key_info_impl(ptr, rust_vec_len, data_len)
+        }
+        12 => wire__libsignal_omemo_bridge__session__parse_prekey_message_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        13 => wire__libsignal_omemo_bridge__keys__pq_identity_key_pair_public_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        14 => wire__libsignal_omemo_bridge__keys__pre_key_info_impl(ptr, rust_vec_len, data_len),
+        18 => wire__libsignal_omemo_bridge__session__session_info_impl(ptr, rust_vec_len, data_len),
+        22 => wire__libsignal_omemo_bridge__keys__signed_pre_key_info_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
         _ => unreachable!(),
     }
 }
@@ -1562,419 +1718,450 @@ fn pde_ffi_dispatcher_sync_impl(
 // Section: rust2dart
 
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::auth::DualSignature {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::auth::DualSignature> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.pq_signature.into_into_dart().into_dart(),
-            self.ik_signature.into_into_dart().into_dart(),
+            self.0.pq_signature.into_into_dart().into_dart(),
+            self.0.ik_signature.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::auth::DualSignature
+    for FrbWrapper<libsignal_omemo_bridge::auth::DualSignature>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::auth::DualSignature>
-    for crate::api::auth::DualSignature
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::auth::DualSignature>>
+    for libsignal_omemo_bridge::auth::DualSignature
 {
-    fn into_into_dart(self) -> crate::api::auth::DualSignature {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::auth::DualSignature> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::session::EncryptResult {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::session::EncryptResult> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.prekey.into_into_dart().into_dart(),
-            self.ciphertext.into_into_dart().into_dart(),
-            self.session.into_into_dart().into_dart(),
+            self.0.prekey.into_into_dart().into_dart(),
+            self.0.ciphertext.into_into_dart().into_dart(),
+            self.0.session.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::session::EncryptResult
+    for FrbWrapper<libsignal_omemo_bridge::session::EncryptResult>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::session::EncryptResult>
-    for crate::api::session::EncryptResult
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::session::EncryptResult>>
+    for libsignal_omemo_bridge::session::EncryptResult
 {
-    fn into_into_dart(self) -> crate::api::session::EncryptResult {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::session::EncryptResult> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::keys::KemPreKeyInfo {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::keys::KemPreKeyInfo> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.id.into_into_dart().into_dart(),
-            self.timestamp_ms.into_into_dart().into_dart(),
-            self.public_key.into_into_dart().into_dart(),
-            self.signature.into_into_dart().into_dart(),
+            self.0.id.into_into_dart().into_dart(),
+            self.0.timestamp_ms.into_into_dart().into_dart(),
+            self.0.public_key.into_into_dart().into_dart(),
+            self.0.signature.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::keys::KemPreKeyInfo
+    for FrbWrapper<libsignal_omemo_bridge::keys::KemPreKeyInfo>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::keys::KemPreKeyInfo>
-    for crate::api::keys::KemPreKeyInfo
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::keys::KemPreKeyInfo>>
+    for libsignal_omemo_bridge::keys::KemPreKeyInfo
 {
-    fn into_into_dart(self) -> crate::api::keys::KemPreKeyInfo {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::keys::KemPreKeyInfo> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::auth::KemPreKeyPublic {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::auth::KemPreKeyPublic> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.id.into_into_dart().into_dart(),
-            self.public_key.into_into_dart().into_dart(),
+            self.0.id.into_into_dart().into_dart(),
+            self.0.public_key.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::auth::KemPreKeyPublic
+    for FrbWrapper<libsignal_omemo_bridge::auth::KemPreKeyPublic>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::auth::KemPreKeyPublic>
-    for crate::api::auth::KemPreKeyPublic
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::auth::KemPreKeyPublic>>
+    for libsignal_omemo_bridge::auth::KemPreKeyPublic
 {
-    fn into_into_dart(self) -> crate::api::auth::KemPreKeyPublic {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::auth::KemPreKeyPublic> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::session::KemPreKeyUse {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::session::KemPreKeyUse> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.kem_pre_key_id.into_into_dart().into_dart(),
-            self.signed_pre_key_id.into_into_dart().into_dart(),
-            self.base_key.into_into_dart().into_dart(),
+            self.0.kem_pre_key_id.into_into_dart().into_dart(),
+            self.0.signed_pre_key_id.into_into_dart().into_dart(),
+            self.0.base_key.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::session::KemPreKeyUse
+    for FrbWrapper<libsignal_omemo_bridge::session::KemPreKeyUse>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::session::KemPreKeyUse>
-    for crate::api::session::KemPreKeyUse
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::session::KemPreKeyUse>>
+    for libsignal_omemo_bridge::session::KemPreKeyUse
 {
-    fn into_into_dart(self) -> crate::api::session::KemPreKeyUse {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::session::KemPreKeyUse> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::auth::KexAuthKey {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::auth::KexAuthKey> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.recipient_jid.into_into_dart().into_dart(),
-            self.recipient_device_id.into_into_dart().into_dart(),
-            self.prekey_message.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::auth::KexAuthKey {}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::auth::KexAuthKey>
-    for crate::api::auth::KexAuthKey
-{
-    fn into_into_dart(self) -> crate::api::auth::KexAuthKey {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::session::LocalIdentity {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.identity_key_pair.into_into_dart().into_dart(),
-            self.jid.into_into_dart().into_dart(),
-            self.device_id.into_into_dart().into_dart(),
+            self.0.recipient_jid.into_into_dart().into_dart(),
+            self.0.recipient_device_id.into_into_dart().into_dart(),
+            self.0.prekey_message.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::session::LocalIdentity
+    for FrbWrapper<libsignal_omemo_bridge::auth::KexAuthKey>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::session::LocalIdentity>
-    for crate::api::session::LocalIdentity
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::auth::KexAuthKey>>
+    for libsignal_omemo_bridge::auth::KexAuthKey
 {
-    fn into_into_dart(self) -> crate::api::session::LocalIdentity {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::auth::KexAuthKey> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::error::OmemoPqError {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::session::LocalIdentity> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.kind.into_into_dart().into_dart(),
-            self.message.into_into_dart().into_dart(),
+            self.0.identity_key_pair.into_into_dart().into_dart(),
+            self.0.jid.into_into_dart().into_dart(),
+            self.0.device_id.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::error::OmemoPqError
+    for FrbWrapper<libsignal_omemo_bridge::session::LocalIdentity>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::error::OmemoPqError>
-    for crate::api::error::OmemoPqError
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::session::LocalIdentity>>
+    for libsignal_omemo_bridge::session::LocalIdentity
 {
-    fn into_into_dart(self) -> crate::api::error::OmemoPqError {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::session::LocalIdentity> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::error::OmemoPqErrorKind {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::error::OmemoPqError> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        match self {
-            Self::InvalidArgument => 0.into_dart(),
-            Self::InvalidKey => 1.into_dart(),
-            Self::InvalidMessage => 2.into_dart(),
-            Self::DuplicatedMessage => 3.into_dart(),
-            Self::SessionNotFound => 4.into_dart(),
-            Self::UntrustedIdentity => 5.into_dart(),
-            Self::InvalidPreKeyId => 6.into_dart(),
-            Self::InvalidSignedPreKeyId => 7.into_dart(),
-            Self::InvalidKyberPreKeyId => 8.into_dart(),
-            Self::SignatureValidationFailed => 9.into_dart(),
-            Self::ReusedBaseKey => 10.into_dart(),
-            Self::LegacyCiphertextVersion => 11.into_dart(),
-            Self::InvalidState => 12.into_dart(),
-            Self::PayloadAuthentication => 13.into_dart(),
+        [
+            self.0.kind.into_into_dart().into_dart(),
+            self.0.message.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<libsignal_omemo_bridge::error::OmemoPqError>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::error::OmemoPqError>>
+    for libsignal_omemo_bridge::error::OmemoPqError
+{
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::error::OmemoPqError> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::error::OmemoPqErrorKind> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self.0 {
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidArgument => 0.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidKey => 1.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidMessage => 2.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::DuplicatedMessage => 3.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::SessionNotFound => 4.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::UntrustedIdentity => 5.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidPreKeyId => 6.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidSignedPreKeyId => 7.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidKyberPreKeyId => 8.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::SignatureValidationFailed => {
+                9.into_dart()
+            }
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::ReusedBaseKey => 10.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::LegacyCiphertextVersion => {
+                11.into_dart()
+            }
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidState => 12.into_dart(),
+            libsignal_omemo_bridge::error::OmemoPqErrorKind::PayloadAuthentication => {
+                13.into_dart()
+            }
             _ => unreachable!(),
         }
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::error::OmemoPqErrorKind
+    for FrbWrapper<libsignal_omemo_bridge::error::OmemoPqErrorKind>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::error::OmemoPqErrorKind>
-    for crate::api::error::OmemoPqErrorKind
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::error::OmemoPqErrorKind>>
+    for libsignal_omemo_bridge::error::OmemoPqErrorKind
 {
-    fn into_into_dart(self) -> crate::api::error::OmemoPqErrorKind {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::error::OmemoPqErrorKind> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::session::PreKeyBundleData {
+impl flutter_rust_bridge::IntoDart
+    for FrbWrapper<libsignal_omemo_bridge::session::PreKeyBundleData>
+{
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.pre_key_id.into_into_dart().into_dart(),
-            self.pre_key_public.into_into_dart().into_dart(),
-            self.signed_pre_key_id.into_into_dart().into_dart(),
-            self.signed_pre_key_public.into_into_dart().into_dart(),
-            self.signed_pre_key_signature.into_into_dart().into_dart(),
-            self.kem_pre_key_id.into_into_dart().into_dart(),
-            self.kem_pre_key_public.into_into_dart().into_dart(),
-            self.kem_pre_key_signature.into_into_dart().into_dart(),
-            self.identity_key.into_into_dart().into_dart(),
-            self.pq_identity_key.into_into_dart().into_dart(),
-            self.pq_signature.into_into_dart().into_dart(),
-            self.ik_signature.into_into_dart().into_dart(),
-            self.kem_binding.into_into_dart().into_dart(),
+            self.0.pre_key_id.into_into_dart().into_dart(),
+            self.0.pre_key_public.into_into_dart().into_dart(),
+            self.0.signed_pre_key_id.into_into_dart().into_dart(),
+            self.0.signed_pre_key_public.into_into_dart().into_dart(),
+            self.0.signed_pre_key_signature.into_into_dart().into_dart(),
+            self.0.kem_pre_key_id.into_into_dart().into_dart(),
+            self.0.kem_pre_key_public.into_into_dart().into_dart(),
+            self.0.kem_pre_key_signature.into_into_dart().into_dart(),
+            self.0.identity_key.into_into_dart().into_dart(),
+            self.0.pq_identity_key.into_into_dart().into_dart(),
+            self.0.pq_signature.into_into_dart().into_dart(),
+            self.0.ik_signature.into_into_dart().into_dart(),
+            self.0.kem_binding.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::session::PreKeyBundleData
+    for FrbWrapper<libsignal_omemo_bridge::session::PreKeyBundleData>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::session::PreKeyBundleData>
-    for crate::api::session::PreKeyBundleData
+impl
+    flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::session::PreKeyBundleData>>
+    for libsignal_omemo_bridge::session::PreKeyBundleData
 {
-    fn into_into_dart(self) -> crate::api::session::PreKeyBundleData {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::session::PreKeyBundleData> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::session::PreKeyDecryptInput {
+impl flutter_rust_bridge::IntoDart
+    for FrbWrapper<libsignal_omemo_bridge::session::PreKeyDecryptInput>
+{
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.session.into_into_dart().into_dart(),
-            self.ciphertext.into_into_dart().into_dart(),
-            self.signed_pre_key.into_into_dart().into_dart(),
-            self.pre_key.into_into_dart().into_dart(),
-            self.kem_pre_key.into_into_dart().into_dart(),
-            self.last_resort_uses.into_into_dart().into_dart(),
+            self.0.session.into_into_dart().into_dart(),
+            self.0.ciphertext.into_into_dart().into_dart(),
+            self.0.signed_pre_key.into_into_dart().into_dart(),
+            self.0.pre_key.into_into_dart().into_dart(),
+            self.0.kem_pre_key.into_into_dart().into_dart(),
+            self.0.last_resort_uses.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::session::PreKeyDecryptInput
+    for FrbWrapper<libsignal_omemo_bridge::session::PreKeyDecryptInput>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::session::PreKeyDecryptInput>
-    for crate::api::session::PreKeyDecryptInput
+impl
+    flutter_rust_bridge::IntoIntoDart<
+        FrbWrapper<libsignal_omemo_bridge::session::PreKeyDecryptInput>,
+    > for libsignal_omemo_bridge::session::PreKeyDecryptInput
 {
-    fn into_into_dart(self) -> crate::api::session::PreKeyDecryptInput {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::session::PreKeyDecryptInput> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::session::PreKeyDecryptResult {
+impl flutter_rust_bridge::IntoDart
+    for FrbWrapper<libsignal_omemo_bridge::session::PreKeyDecryptResult>
+{
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.plaintext.into_into_dart().into_dart(),
-            self.session.into_into_dart().into_dart(),
-            self.remote_identity_key.into_into_dart().into_dart(),
-            self.consumed_pre_key_id.into_into_dart().into_dart(),
-            self.kem_pre_key_use.into_into_dart().into_dart(),
+            self.0.plaintext.into_into_dart().into_dart(),
+            self.0.session.into_into_dart().into_dart(),
+            self.0.remote_identity_key.into_into_dart().into_dart(),
+            self.0.consumed_pre_key_id.into_into_dart().into_dart(),
+            self.0.kem_pre_key_use.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::session::PreKeyDecryptResult
+    for FrbWrapper<libsignal_omemo_bridge::session::PreKeyDecryptResult>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::session::PreKeyDecryptResult>
-    for crate::api::session::PreKeyDecryptResult
+impl
+    flutter_rust_bridge::IntoIntoDart<
+        FrbWrapper<libsignal_omemo_bridge::session::PreKeyDecryptResult>,
+    > for libsignal_omemo_bridge::session::PreKeyDecryptResult
 {
-    fn into_into_dart(self) -> crate::api::session::PreKeyDecryptResult {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::session::PreKeyDecryptResult> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::keys::PreKeyInfo {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::keys::PreKeyInfo> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.id.into_into_dart().into_dart(),
-            self.public_key.into_into_dart().into_dart(),
-        ]
-        .into_dart()
-    }
-}
-impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::keys::PreKeyInfo {}
-impl flutter_rust_bridge::IntoIntoDart<crate::api::keys::PreKeyInfo>
-    for crate::api::keys::PreKeyInfo
-{
-    fn into_into_dart(self) -> crate::api::keys::PreKeyInfo {
-        self
-    }
-}
-// Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::session::PreKeyMessageInfo {
-    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
-        [
-            self.pre_key_id.into_into_dart().into_dart(),
-            self.signed_pre_key_id.into_into_dart().into_dart(),
-            self.kem_pre_key_id.into_into_dart().into_dart(),
-            self.base_key.into_into_dart().into_dart(),
-            self.identity_key.into_into_dart().into_dart(),
+            self.0.id.into_into_dart().into_dart(),
+            self.0.public_key.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::session::PreKeyMessageInfo
+    for FrbWrapper<libsignal_omemo_bridge::keys::PreKeyInfo>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::session::PreKeyMessageInfo>
-    for crate::api::session::PreKeyMessageInfo
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::keys::PreKeyInfo>>
+    for libsignal_omemo_bridge::keys::PreKeyInfo
 {
-    fn into_into_dart(self) -> crate::api::session::PreKeyMessageInfo {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::keys::PreKeyInfo> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::payload::SealedPayload {
+impl flutter_rust_bridge::IntoDart
+    for FrbWrapper<libsignal_omemo_bridge::session::PreKeyMessageInfo>
+{
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.payload.into_into_dart().into_dart(),
-            self.commit.into_into_dart().into_dart(),
+            self.0.pre_key_id.into_into_dart().into_dart(),
+            self.0.signed_pre_key_id.into_into_dart().into_dart(),
+            self.0.kem_pre_key_id.into_into_dart().into_dart(),
+            self.0.base_key.into_into_dart().into_dart(),
+            self.0.identity_key.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::payload::SealedPayload
+    for FrbWrapper<libsignal_omemo_bridge::session::PreKeyMessageInfo>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::payload::SealedPayload>
-    for crate::api::payload::SealedPayload
+impl
+    flutter_rust_bridge::IntoIntoDart<
+        FrbWrapper<libsignal_omemo_bridge::session::PreKeyMessageInfo>,
+    > for libsignal_omemo_bridge::session::PreKeyMessageInfo
 {
-    fn into_into_dart(self) -> crate::api::payload::SealedPayload {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::session::PreKeyMessageInfo> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::session::SessionInfo {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::payload::SealedPayload> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.remote_identity_key.into_into_dart().into_dart(),
-            self.usable.into_into_dart().into_dart(),
+            self.0.payload.into_into_dart().into_dart(),
+            self.0.commit.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::session::SessionInfo
+    for FrbWrapper<libsignal_omemo_bridge::payload::SealedPayload>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::session::SessionInfo>
-    for crate::api::session::SessionInfo
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::payload::SealedPayload>>
+    for libsignal_omemo_bridge::payload::SealedPayload
 {
-    fn into_into_dart(self) -> crate::api::session::SessionInfo {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::payload::SealedPayload> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::session::SignalDecryptResult {
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::session::SessionInfo> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.plaintext.into_into_dart().into_dart(),
-            self.session.into_into_dart().into_dart(),
-            self.remote_identity_key.into_into_dart().into_dart(),
-            self.counter.into_into_dart().into_dart(),
-            self.ratchet_key.into_into_dart().into_dart(),
+            self.0.remote_identity_key.into_into_dart().into_dart(),
+            self.0.usable.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::session::SignalDecryptResult
+    for FrbWrapper<libsignal_omemo_bridge::session::SessionInfo>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::session::SignalDecryptResult>
-    for crate::api::session::SignalDecryptResult
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::session::SessionInfo>>
+    for libsignal_omemo_bridge::session::SessionInfo
 {
-    fn into_into_dart(self) -> crate::api::session::SignalDecryptResult {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::session::SessionInfo> {
+        self.into()
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
-impl flutter_rust_bridge::IntoDart for crate::api::keys::SignedPreKeyInfo {
+impl flutter_rust_bridge::IntoDart
+    for FrbWrapper<libsignal_omemo_bridge::session::SignalDecryptResult>
+{
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.id.into_into_dart().into_dart(),
-            self.timestamp_ms.into_into_dart().into_dart(),
-            self.public_key.into_into_dart().into_dart(),
-            self.signature.into_into_dart().into_dart(),
+            self.0.plaintext.into_into_dart().into_dart(),
+            self.0.session.into_into_dart().into_dart(),
+            self.0.remote_identity_key.into_into_dart().into_dart(),
+            self.0.counter.into_into_dart().into_dart(),
+            self.0.ratchet_key.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
 }
 impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
-    for crate::api::keys::SignedPreKeyInfo
+    for FrbWrapper<libsignal_omemo_bridge::session::SignalDecryptResult>
 {
 }
-impl flutter_rust_bridge::IntoIntoDart<crate::api::keys::SignedPreKeyInfo>
-    for crate::api::keys::SignedPreKeyInfo
+impl
+    flutter_rust_bridge::IntoIntoDart<
+        FrbWrapper<libsignal_omemo_bridge::session::SignalDecryptResult>,
+    > for libsignal_omemo_bridge::session::SignalDecryptResult
 {
-    fn into_into_dart(self) -> crate::api::keys::SignedPreKeyInfo {
-        self
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::session::SignalDecryptResult> {
+        self.into()
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<libsignal_omemo_bridge::keys::SignedPreKeyInfo> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.0.id.into_into_dart().into_dart(),
+            self.0.timestamp_ms.into_into_dart().into_dart(),
+            self.0.public_key.into_into_dart().into_dart(),
+            self.0.signature.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<libsignal_omemo_bridge::keys::SignedPreKeyInfo>
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<libsignal_omemo_bridge::keys::SignedPreKeyInfo>>
+    for libsignal_omemo_bridge::keys::SignedPreKeyInfo
+{
+    fn into_into_dart(self) -> FrbWrapper<libsignal_omemo_bridge::keys::SignedPreKeyInfo> {
+        self.into()
     }
 }
 
@@ -1992,7 +2179,7 @@ impl SseEncode for bool {
     }
 }
 
-impl SseEncode for crate::api::auth::DualSignature {
+impl SseEncode for libsignal_omemo_bridge::auth::DualSignature {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.pq_signature, serializer);
@@ -2000,7 +2187,7 @@ impl SseEncode for crate::api::auth::DualSignature {
     }
 }
 
-impl SseEncode for crate::api::session::EncryptResult {
+impl SseEncode for libsignal_omemo_bridge::session::EncryptResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.prekey, serializer);
@@ -2023,7 +2210,7 @@ impl SseEncode for i64 {
     }
 }
 
-impl SseEncode for crate::api::keys::KemPreKeyInfo {
+impl SseEncode for libsignal_omemo_bridge::keys::KemPreKeyInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.id, serializer);
@@ -2033,7 +2220,7 @@ impl SseEncode for crate::api::keys::KemPreKeyInfo {
     }
 }
 
-impl SseEncode for crate::api::auth::KemPreKeyPublic {
+impl SseEncode for libsignal_omemo_bridge::auth::KemPreKeyPublic {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.id, serializer);
@@ -2041,7 +2228,7 @@ impl SseEncode for crate::api::auth::KemPreKeyPublic {
     }
 }
 
-impl SseEncode for crate::api::session::KemPreKeyUse {
+impl SseEncode for libsignal_omemo_bridge::session::KemPreKeyUse {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.kem_pre_key_id, serializer);
@@ -2050,7 +2237,7 @@ impl SseEncode for crate::api::session::KemPreKeyUse {
     }
 }
 
-impl SseEncode for crate::api::auth::KexAuthKey {
+impl SseEncode for libsignal_omemo_bridge::auth::KexAuthKey {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.recipient_jid, serializer);
@@ -2059,32 +2246,32 @@ impl SseEncode for crate::api::auth::KexAuthKey {
     }
 }
 
-impl SseEncode for Vec<crate::api::auth::KemPreKeyPublic> {
+impl SseEncode for Vec<libsignal_omemo_bridge::auth::KemPreKeyPublic> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
-            <crate::api::auth::KemPreKeyPublic>::sse_encode(item, serializer);
+            <libsignal_omemo_bridge::auth::KemPreKeyPublic>::sse_encode(item, serializer);
         }
     }
 }
 
-impl SseEncode for Vec<crate::api::session::KemPreKeyUse> {
+impl SseEncode for Vec<libsignal_omemo_bridge::session::KemPreKeyUse> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
-            <crate::api::session::KemPreKeyUse>::sse_encode(item, serializer);
+            <libsignal_omemo_bridge::session::KemPreKeyUse>::sse_encode(item, serializer);
         }
     }
 }
 
-impl SseEncode for Vec<crate::api::auth::KexAuthKey> {
+impl SseEncode for Vec<libsignal_omemo_bridge::auth::KexAuthKey> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
-            <crate::api::auth::KexAuthKey>::sse_encode(item, serializer);
+            <libsignal_omemo_bridge::auth::KexAuthKey>::sse_encode(item, serializer);
         }
     }
 }
@@ -2099,27 +2286,27 @@ impl SseEncode for Vec<u8> {
     }
 }
 
-impl SseEncode for Vec<(crate::api::keys::KemPreKeyInfo, Vec<u8>)> {
+impl SseEncode for Vec<(libsignal_omemo_bridge::keys::KemPreKeyInfo, Vec<u8>)> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
-            <(crate::api::keys::KemPreKeyInfo, Vec<u8>)>::sse_encode(item, serializer);
+            <(libsignal_omemo_bridge::keys::KemPreKeyInfo, Vec<u8>)>::sse_encode(item, serializer);
         }
     }
 }
 
-impl SseEncode for Vec<(crate::api::keys::PreKeyInfo, Vec<u8>)> {
+impl SseEncode for Vec<(libsignal_omemo_bridge::keys::PreKeyInfo, Vec<u8>)> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
-            <(crate::api::keys::PreKeyInfo, Vec<u8>)>::sse_encode(item, serializer);
+            <(libsignal_omemo_bridge::keys::PreKeyInfo, Vec<u8>)>::sse_encode(item, serializer);
         }
     }
 }
 
-impl SseEncode for crate::api::session::LocalIdentity {
+impl SseEncode for libsignal_omemo_bridge::session::LocalIdentity {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.identity_key_pair, serializer);
@@ -2128,33 +2315,33 @@ impl SseEncode for crate::api::session::LocalIdentity {
     }
 }
 
-impl SseEncode for crate::api::error::OmemoPqError {
+impl SseEncode for libsignal_omemo_bridge::error::OmemoPqError {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <crate::api::error::OmemoPqErrorKind>::sse_encode(self.kind, serializer);
+        <libsignal_omemo_bridge::error::OmemoPqErrorKind>::sse_encode(self.kind, serializer);
         <String>::sse_encode(self.message, serializer);
     }
 }
 
-impl SseEncode for crate::api::error::OmemoPqErrorKind {
+impl SseEncode for libsignal_omemo_bridge::error::OmemoPqErrorKind {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(
             match self {
-                crate::api::error::OmemoPqErrorKind::InvalidArgument => 0,
-                crate::api::error::OmemoPqErrorKind::InvalidKey => 1,
-                crate::api::error::OmemoPqErrorKind::InvalidMessage => 2,
-                crate::api::error::OmemoPqErrorKind::DuplicatedMessage => 3,
-                crate::api::error::OmemoPqErrorKind::SessionNotFound => 4,
-                crate::api::error::OmemoPqErrorKind::UntrustedIdentity => 5,
-                crate::api::error::OmemoPqErrorKind::InvalidPreKeyId => 6,
-                crate::api::error::OmemoPqErrorKind::InvalidSignedPreKeyId => 7,
-                crate::api::error::OmemoPqErrorKind::InvalidKyberPreKeyId => 8,
-                crate::api::error::OmemoPqErrorKind::SignatureValidationFailed => 9,
-                crate::api::error::OmemoPqErrorKind::ReusedBaseKey => 10,
-                crate::api::error::OmemoPqErrorKind::LegacyCiphertextVersion => 11,
-                crate::api::error::OmemoPqErrorKind::InvalidState => 12,
-                crate::api::error::OmemoPqErrorKind::PayloadAuthentication => 13,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidArgument => 0,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidKey => 1,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidMessage => 2,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::DuplicatedMessage => 3,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::SessionNotFound => 4,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::UntrustedIdentity => 5,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidPreKeyId => 6,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidSignedPreKeyId => 7,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidKyberPreKeyId => 8,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::SignatureValidationFailed => 9,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::ReusedBaseKey => 10,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::LegacyCiphertextVersion => 11,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::InvalidState => 12,
+                libsignal_omemo_bridge::error::OmemoPqErrorKind::PayloadAuthentication => 13,
                 _ => {
                     unimplemented!("");
                 }
@@ -2164,12 +2351,12 @@ impl SseEncode for crate::api::error::OmemoPqErrorKind {
     }
 }
 
-impl SseEncode for Option<crate::api::session::KemPreKeyUse> {
+impl SseEncode for Option<libsignal_omemo_bridge::session::KemPreKeyUse> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
-            <crate::api::session::KemPreKeyUse>::sse_encode(value, serializer);
+            <libsignal_omemo_bridge::session::KemPreKeyUse>::sse_encode(value, serializer);
         }
     }
 }
@@ -2194,7 +2381,7 @@ impl SseEncode for Option<Vec<u8>> {
     }
 }
 
-impl SseEncode for crate::api::session::PreKeyBundleData {
+impl SseEncode for libsignal_omemo_bridge::session::PreKeyBundleData {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<u32>>::sse_encode(self.pre_key_id, serializer);
@@ -2213,7 +2400,7 @@ impl SseEncode for crate::api::session::PreKeyBundleData {
     }
 }
 
-impl SseEncode for crate::api::session::PreKeyDecryptInput {
+impl SseEncode for libsignal_omemo_bridge::session::PreKeyDecryptInput {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<Vec<u8>>>::sse_encode(self.session, serializer);
@@ -2221,22 +2408,28 @@ impl SseEncode for crate::api::session::PreKeyDecryptInput {
         <Option<Vec<u8>>>::sse_encode(self.signed_pre_key, serializer);
         <Option<Vec<u8>>>::sse_encode(self.pre_key, serializer);
         <Option<Vec<u8>>>::sse_encode(self.kem_pre_key, serializer);
-        <Vec<crate::api::session::KemPreKeyUse>>::sse_encode(self.last_resort_uses, serializer);
+        <Vec<libsignal_omemo_bridge::session::KemPreKeyUse>>::sse_encode(
+            self.last_resort_uses,
+            serializer,
+        );
     }
 }
 
-impl SseEncode for crate::api::session::PreKeyDecryptResult {
+impl SseEncode for libsignal_omemo_bridge::session::PreKeyDecryptResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.plaintext, serializer);
         <Vec<u8>>::sse_encode(self.session, serializer);
         <Vec<u8>>::sse_encode(self.remote_identity_key, serializer);
         <Option<u32>>::sse_encode(self.consumed_pre_key_id, serializer);
-        <Option<crate::api::session::KemPreKeyUse>>::sse_encode(self.kem_pre_key_use, serializer);
+        <Option<libsignal_omemo_bridge::session::KemPreKeyUse>>::sse_encode(
+            self.kem_pre_key_use,
+            serializer,
+        );
     }
 }
 
-impl SseEncode for crate::api::keys::PreKeyInfo {
+impl SseEncode for libsignal_omemo_bridge::keys::PreKeyInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.id, serializer);
@@ -2244,7 +2437,7 @@ impl SseEncode for crate::api::keys::PreKeyInfo {
     }
 }
 
-impl SseEncode for crate::api::session::PreKeyMessageInfo {
+impl SseEncode for libsignal_omemo_bridge::session::PreKeyMessageInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<u32>>::sse_encode(self.pre_key_id, serializer);
@@ -2255,31 +2448,31 @@ impl SseEncode for crate::api::session::PreKeyMessageInfo {
     }
 }
 
-impl SseEncode for (crate::api::keys::KemPreKeyInfo, Vec<u8>) {
+impl SseEncode for (libsignal_omemo_bridge::keys::KemPreKeyInfo, Vec<u8>) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <crate::api::keys::KemPreKeyInfo>::sse_encode(self.0, serializer);
+        <libsignal_omemo_bridge::keys::KemPreKeyInfo>::sse_encode(self.0, serializer);
         <Vec<u8>>::sse_encode(self.1, serializer);
     }
 }
 
-impl SseEncode for (crate::api::keys::PreKeyInfo, Vec<u8>) {
+impl SseEncode for (libsignal_omemo_bridge::keys::PreKeyInfo, Vec<u8>) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <crate::api::keys::PreKeyInfo>::sse_encode(self.0, serializer);
+        <libsignal_omemo_bridge::keys::PreKeyInfo>::sse_encode(self.0, serializer);
         <Vec<u8>>::sse_encode(self.1, serializer);
     }
 }
 
-impl SseEncode for (crate::api::keys::SignedPreKeyInfo, Vec<u8>) {
+impl SseEncode for (libsignal_omemo_bridge::keys::SignedPreKeyInfo, Vec<u8>) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <crate::api::keys::SignedPreKeyInfo>::sse_encode(self.0, serializer);
+        <libsignal_omemo_bridge::keys::SignedPreKeyInfo>::sse_encode(self.0, serializer);
         <Vec<u8>>::sse_encode(self.1, serializer);
     }
 }
 
-impl SseEncode for crate::api::payload::SealedPayload {
+impl SseEncode for libsignal_omemo_bridge::payload::SealedPayload {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.payload, serializer);
@@ -2287,7 +2480,7 @@ impl SseEncode for crate::api::payload::SealedPayload {
     }
 }
 
-impl SseEncode for crate::api::session::SessionInfo {
+impl SseEncode for libsignal_omemo_bridge::session::SessionInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Option<Vec<u8>>>::sse_encode(self.remote_identity_key, serializer);
@@ -2295,7 +2488,7 @@ impl SseEncode for crate::api::session::SessionInfo {
     }
 }
 
-impl SseEncode for crate::api::session::SignalDecryptResult {
+impl SseEncode for libsignal_omemo_bridge::session::SignalDecryptResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.plaintext, serializer);
@@ -2306,7 +2499,7 @@ impl SseEncode for crate::api::session::SignalDecryptResult {
     }
 }
 
-impl SseEncode for crate::api::keys::SignedPreKeyInfo {
+impl SseEncode for libsignal_omemo_bridge::keys::SignedPreKeyInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <u32>::sse_encode(self.id, serializer);

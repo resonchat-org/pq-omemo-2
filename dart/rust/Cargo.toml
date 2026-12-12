@@ -17,16 +17,8 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 [workspace]
 
 [dependencies]
+libsignal-omemo-bridge = { path = "../../rust/bridge/omemo" }
 flutter_rust_bridge = "=2.13.0"
-libsignal-protocol = { path = "../../rust/protocol", features = ["mlkem1024"] }
-signal-crypto = { path = "../../rust/crypto" }
-async-trait = "0.1.79"
-futures = { version = "0.3", default-features = false, features = ["executor"] }
-hex = "0.4"
-rand = "0.9.4"
-sha3 = "0.10"
-subtle = "2.6"
-zeroize = "1.8.2"
 
 # Transitive dependencies use both versions of getrandom. Enable the browser
 # backend for each. Version 0.3 also needs the cfg in .cargo/config.toml.

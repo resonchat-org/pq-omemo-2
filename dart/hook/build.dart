@@ -105,7 +105,7 @@ void _addSourceDependencies(BuildOutputBuilder output, Uri root, Uri crateDir) {
   ]);
   for (final crate in [
     crateDir,
-    for (final name in ['protocol', 'crypto', 'core', 'debug'])
+    for (final name in ['protocol', 'crypto', 'core', 'debug', 'bridge/omemo'])
       workspace.resolve('rust/$name/'),
   ]) {
     final source = crate.resolve('src/');

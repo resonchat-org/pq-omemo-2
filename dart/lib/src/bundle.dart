@@ -12,7 +12,9 @@ import 'package:xml/xml.dart';
 
 import 'package:omemo_pq/src/base64.dart';
 import 'package:omemo_pq/src/constants.dart';
-import 'package:omemo_pq/src/rust/api/auth.dart' as rust;
+import 'package:omemo_pq/src/rust/api.dart' as bridge;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/auth.dart'
+    as rust;
 import 'package:omemo_pq/src/wire_id.dart';
 import 'package:omemo_pq/src/xml_writer.dart';
 
@@ -125,7 +127,7 @@ class Omemo2Bundle {
     final pq = pqIdentity;
     if (pq == null) return false;
     try {
-      return await rust.verifyBundle(
+      return await bridge.verifyBundle(
         identityKey: identityKey,
         pqIdentityKey: pq.pqIdentityKey,
         signature: rust.DualSignature(

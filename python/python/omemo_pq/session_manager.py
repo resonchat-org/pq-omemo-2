@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 import threading
 import time
 from collections import defaultdict
@@ -137,8 +138,7 @@ class OMEMOPQSessionManager(Observable):
     def _generate_identity(self) -> int:
         ik_pub, ik_priv = _native.generate_identity_key_pair()
         pq_pub, pq_kp = _native.generate_pq_identity_key_pair()
-        tmp = _native.ProtocolEngine("tmp")
-        device_id = tmp.our_device_id()
+        device_id = secrets.randbelow(0x7FFF_FFFF) + 1
         self._storage.set_our_identity(device_id, ik_pub, ik_priv, pq_pub, pq_kp)
         return device_id
 
@@ -200,8 +200,8 @@ class OMEMOPQSessionManager(Observable):
             ik = self._storage.get_identity_public()
             pq_ik = self._storage.get_pq_public()
             spk_id = self._storage.get_current_signed_pre_key_id()
-            spk_pub, spk_sig, _spk_rec = self._storage.load_signed_pre_key(spk_id)
-            kem_id, kem_pub, kem_sig, _krem = self._storage.load_kem_signed_pre_key()
+            spk_pub, spk_sig, _spk_record = self._storage.load_signed_pre_key(spk_id)
+            kem_id, kem_pub, kem_sig, _kem_record = self._storage.load_kem_signed_pre_key()
             kem_otpks: list[PreKey] = [
                 {"key": pub, "id": kid, "sig": sig}
                 for kid, pub, sig, _rec in self._storage.load_pending_kem_pre_keys()
@@ -214,12 +214,7 @@ class OMEMOPQSessionManager(Observable):
                     ik, pq_ik, spk_id, spk_pub, kem_binding
                 )
             )
-            pq_sig = bytes(
-                _native.pq_identity_sign(self._storage.get_pq_keypair(), transcript)
-            )
-            ik_sig = bytes(
-                _native.classical_sign(self._storage.get_identity_private(), transcript)
-            )
+            pq_sig, ik_sig = self._sign_transcript(transcript)
 
             return OMEMOPQBundle(
                 device_id=self._our_device_id,
@@ -496,15 +491,13 @@ class OMEMOPQSessionManager(Observable):
                 kex_entries,
             )
         )
-        return PqAuthSignature(
-            pq_ik=pq_ik,
-            pq_sig=bytes(
-                _native.pq_identity_sign(self._storage.get_pq_keypair(), transcript)
-            ),
-            ik_sig=bytes(
-                _native.classical_sign(self._storage.get_identity_private(), transcript)
-            ),
-        )
+        pq_sig, ik_sig = self._sign_transcript(transcript)
+        return PqAuthSignature(pq_ik=pq_ik, pq_sig=pq_sig, ik_sig=ik_sig)
+
+    def _sign_transcript(self, transcript: bytes) -> tuple[bytes, bytes]:
+        pq_sig = _native.pq_identity_sign(self._storage.get_pq_keypair(), transcript)
+        ik_sig = _native.classical_sign(self._storage.get_identity_private(), transcript)
+        return bytes(pq_sig), bytes(ik_sig)
 
     def decrypt_message(
         self,

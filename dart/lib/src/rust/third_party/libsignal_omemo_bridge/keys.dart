@@ -3,70 +3,32 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
-import '../frb_generated.dart';
+import '../../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `checked_ids`, `ec_public_key`, `identity_key_pair`, `identity_key`, `sign_xeddsa`, `timestamp`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `generate_identity_key_pair`, `generate_kem_pre_keys_for_ids`, `generate_kem_pre_keys`, `generate_pq_identity_key_pair`, `generate_pre_keys_for_ids`, `generate_pre_keys`, `generate_signed_pre_key`
 
-/// Generate a serialized libsignal identity key pair.
-Future<Uint8List> generateIdentityKeyPair() =>
-    RustLib.instance.api.crateApiKeysGenerateIdentityKeyPair();
+Uint8List identityKeyPairPublic({required List<int> keyPair}) => RustLib
+    .instance
+    .api
+    .libsignalOmemoBridgeKeysIdentityKeyPairPublic(keyPair: keyPair);
 
-Uint8List identityKeyPairPublic({required List<int> keyPair}) =>
-    RustLib.instance.api.crateApiKeysIdentityKeyPairPublic(keyPair: keyPair);
-
-/// Generate a serialized ML-DSA-87 identity key pair (FIPS 204 sk ‖ vk).
-Future<Uint8List> generatePqIdentityKeyPair() =>
-    RustLib.instance.api.crateApiKeysGeneratePqIdentityKeyPair();
-
-Uint8List pqIdentityKeyPairPublic({required List<int> keyPair}) =>
-    RustLib.instance.api.crateApiKeysPqIdentityKeyPairPublic(keyPair: keyPair);
-
-/// One-time EC pre-keys with consecutive ids `start_id ..< start_id + count`.
-Future<List<(PreKeyInfo, Uint8List)>> generatePreKeys({
-  required int startId,
-  required int count,
-}) => RustLib.instance.api.crateApiKeysGeneratePreKeys(
-  startId: startId,
-  count: count,
-);
+Uint8List pqIdentityKeyPairPublic({required List<int> keyPair}) => RustLib
+    .instance
+    .api
+    .libsignalOmemoBridgeKeysPqIdentityKeyPairPublic(keyPair: keyPair);
 
 PreKeyInfo preKeyInfo({required List<int> record}) =>
-    RustLib.instance.api.crateApiKeysPreKeyInfo(record: record);
+    RustLib.instance.api.libsignalOmemoBridgeKeysPreKeyInfo(record: record);
 
-/// EC signed pre-key; signed with the identity key's XEdDSA over the 33-byte
-/// serialized public key.
-Future<(SignedPreKeyInfo, Uint8List)> generateSignedPreKey({
-  required int id,
-  required PlatformInt64 timestampMs,
-  required List<int> identityKeyPair,
-}) => RustLib.instance.api.crateApiKeysGenerateSignedPreKey(
-  id: id,
-  timestampMs: timestampMs,
-  identityKeyPair: identityKeyPair,
-);
-
-SignedPreKeyInfo signedPreKeyInfo({required List<int> record}) =>
-    RustLib.instance.api.crateApiKeysSignedPreKeyInfo(record: record);
-
-/// ML-KEM-1024 pre-keys (one-time, or a single last-resort `kem-spk`) with
-/// consecutive ids, each signed with the identity key's XEdDSA over its
-/// tagged public key (monocles `IqGenerator.publishOmemo2Bundles`).
-Future<List<(KemPreKeyInfo, Uint8List)>> generateKemPreKeys({
-  required int startId,
-  required int count,
-  required PlatformInt64 timestampMs,
-  required List<int> identityKeyPair,
-}) => RustLib.instance.api.crateApiKeysGenerateKemPreKeys(
-  startId: startId,
-  count: count,
-  timestampMs: timestampMs,
-  identityKeyPair: identityKeyPair,
-);
+SignedPreKeyInfo signedPreKeyInfo({required List<int> record}) => RustLib
+    .instance
+    .api
+    .libsignalOmemoBridgeKeysSignedPreKeyInfo(record: record);
 
 KemPreKeyInfo kemPreKeyInfo({required List<int> record}) =>
-    RustLib.instance.api.crateApiKeysKemPreKeyInfo(record: record);
+    RustLib.instance.api.libsignalOmemoBridgeKeysKemPreKeyInfo(record: record);
 
 class KemPreKeyInfo {
   final int id;

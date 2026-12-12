@@ -10,9 +10,12 @@ import 'package:test/test.dart';
 
 import 'package:omemo_pq/omemo_pq.dart';
 import 'package:omemo_pq/src/constants.dart' show omemo2PqIdentityKeyLength;
-import 'package:omemo_pq/src/rust/api/auth.dart' as auth;
-import 'package:omemo_pq/src/rust/api/error.dart';
-import 'package:omemo_pq/src/rust/api/session.dart' as rs;
+import 'package:omemo_pq/src/rust/api.dart' as bridge;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/auth.dart'
+    as auth;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/error.dart';
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/session.dart'
+    as rs;
 import 'support.dart';
 
 Uint8List _flip(Uint8List b, [int i = 0]) => Uint8List.fromList(b)..[i] ^= 1;
@@ -349,7 +352,7 @@ void main() {
         kemSignedPreKeyPublic: b.kemSignedPreKey,
         oneTime: const [],
       );
-      final sig = await auth.signBundle(
+      final sig = await bridge.signBundle(
         identityKeyPair: device.identityKeyPair,
         pqIdentityKeyPair: device.pqIdentityKeyPair,
         signedPreKeyId: b.signedPreKeyId,
@@ -398,7 +401,7 @@ void main() {
       // The same message against fresh state (EC pre-key restored): only
       // the recorded last-resort use stands in the way.
       Future<rs.PreKeyDecryptResult> replay(List<rs.KemPreKeyUse> seen) =>
-          rs.sessionDecryptPrekey(
+          bridge.sessionDecryptPrekey(
             local: restored.local,
             remoteJid: alice.jid,
             remoteDeviceId: alice.id,

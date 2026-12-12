@@ -8,7 +8,6 @@
 
 use std::time::{Duration, SystemTime};
 
-use flutter_rust_bridge::frb;
 use futures::executor::block_on;
 use libsignal_protocol::{
     CiphertextMessage, DeviceId, GenericSignedPreKey, IdentityKey, KyberPreKeyId,
@@ -52,6 +51,50 @@ pub struct PreKeyBundleData {
     pub ik_signature: Vec<u8>,
     /// `pq_kem_binding` recomputed from the bundle as fetched.
     pub kem_binding: Vec<u8>,
+}
+
+impl PreKeyBundleData {
+    /// PEP has no registration id. Preserve the caller's local convention.
+    pub fn into_bundle(
+        self,
+        device_id: DeviceId,
+        registration_id: u32,
+    ) -> OmemoPqResult<PreKeyBundle> {
+        let pre_key = match (self.pre_key_id, self.pre_key_public.as_deref()) {
+            (Some(id), Some(public)) => Some((PreKeyId::from(id), ec_public_key(public)?)),
+            (None, None) => None,
+            _ => {
+                return Err(OmemoPqError::invalid_argument(
+                    "pre-key id and public key must be given together",
+                ));
+            }
+        };
+        let kyber_public = kem::PublicKey::deserialize(&self.kem_pre_key_public)?;
+        if kyber_public.key_type() != kem::KeyType::MLKEM1024 {
+            return Err(OmemoPqError::new(
+                super::error::OmemoPqErrorKind::InvalidKey,
+                "KEM pre-key is not ML-KEM-1024",
+            ));
+        }
+        Ok(PreKeyBundle::new(
+            registration_id,
+            device_id,
+            pre_key,
+            SignedPreKeyId::from(self.signed_pre_key_id),
+            ec_public_key(&self.signed_pre_key_public)?,
+            self.signed_pre_key_signature,
+            KyberPreKeyId::from(self.kem_pre_key_id),
+            kyber_public,
+            self.kem_pre_key_signature,
+            identity_key(&self.identity_key)?,
+        )?
+        .with_pq_identity(
+            PqIdentityKey::deserialize(&self.pq_identity_key)?,
+            PqSignature::deserialize(&self.pq_signature)?,
+            self.ik_signature,
+            self.kem_binding,
+        ))
+    }
 }
 
 pub struct EncryptResult {
@@ -154,7 +197,7 @@ fn identity_store(
 /// monocles `buildSessionFromOmemo2PEP` → `SessionBuilder.process`: verifies
 /// the EC and KEM pre-key signatures and both v4 transcript signatures, then
 /// runs PQXDH and returns the new session record.
-pub async fn session_process_bundle(
+pub fn session_process_bundle(
     local: LocalIdentity,
     remote_jid: String,
     remote_device_id: u32,
@@ -168,40 +211,7 @@ pub async fn session_process_bundle(
     let mut identities = identity_store(&local, existing.as_ref())?;
     let mut sessions = CallSessionStore { record: existing };
 
-    let pre_key = match (bundle.pre_key_id, bundle.pre_key_public.as_deref()) {
-        (Some(id), Some(public)) => Some((PreKeyId::from(id), ec_public_key(public)?)),
-        (None, None) => None,
-        _ => {
-            return Err(OmemoPqError::invalid_argument(
-                "pre-key id and public key must be given together",
-            ));
-        }
-    };
-    let kyber_public = kem::PublicKey::deserialize(&bundle.kem_pre_key_public)?;
-    if kyber_public.key_type() != kem::KeyType::MLKEM1024 {
-        return Err(OmemoPqError::new(
-            super::error::OmemoPqErrorKind::InvalidKey,
-            "KEM pre-key is not ML-KEM-1024",
-        ));
-    }
-    let prekey_bundle = PreKeyBundle::new(
-        0, // OMEMO2 PEP bundles carry no registration ID (monocles).
-        remote.device_id(),
-        pre_key,
-        SignedPreKeyId::from(bundle.signed_pre_key_id),
-        ec_public_key(&bundle.signed_pre_key_public)?,
-        bundle.signed_pre_key_signature,
-        KyberPreKeyId::from(bundle.kem_pre_key_id),
-        kyber_public,
-        bundle.kem_pre_key_signature,
-        identity_key(&bundle.identity_key)?,
-    )?
-    .with_pq_identity(
-        PqIdentityKey::deserialize(&bundle.pq_identity_key)?,
-        PqSignature::deserialize(&bundle.pq_signature)?,
-        bundle.ik_signature,
-        bundle.kem_binding,
-    );
+    let prekey_bundle = bundle.into_bundle(remote.device_id(), 0)?;
 
     block_on(process_prekey_bundle(
         &remote,
@@ -219,7 +229,7 @@ pub async fn session_process_bundle(
 }
 
 /// monocles `XmppAxolotlSession.processSending`.
-pub async fn session_encrypt(
+pub fn session_encrypt(
     local: LocalIdentity,
     remote_jid: String,
     remote_device_id: u32,
@@ -262,7 +272,7 @@ pub async fn session_encrypt(
     })
 }
 
-pub async fn session_decrypt_signal(
+pub fn session_decrypt_signal(
     local: LocalIdentity,
     remote_jid: String,
     remote_device_id: u32,
@@ -307,7 +317,7 @@ pub async fn session_decrypt_signal(
 /// caller passes exactly the records the message references (see
 /// `parse_prekey_message`); a missing one surfaces as the matching
 /// `Invalid*PreKeyId` error.
-pub async fn session_decrypt_prekey(
+pub fn session_decrypt_prekey(
     local: LocalIdentity,
     remote_jid: String,
     remote_device_id: u32,
@@ -374,7 +384,6 @@ pub async fn session_decrypt_prekey(
     })
 }
 
-#[frb(sync)]
 pub fn parse_prekey_message(ciphertext: Vec<u8>) -> OmemoPqResult<PreKeyMessageInfo> {
     let message = PreKeySignalMessage::try_from(ciphertext.as_slice())?;
     Ok(PreKeyMessageInfo {
@@ -386,7 +395,6 @@ pub fn parse_prekey_message(ciphertext: Vec<u8>) -> OmemoPqResult<PreKeyMessageI
     })
 }
 
-#[frb(sync)]
 pub fn session_info(session: Vec<u8>, now_ms: i64) -> OmemoPqResult<SessionInfo> {
     let record = SessionRecord::deserialize(&session)?;
     Ok(SessionInfo {

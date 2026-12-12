@@ -3,7 +3,7 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
-import '../frb_generated.dart';
+import '../../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -13,7 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 String hybridFingerprint({
   required List<int> identityKey,
   required List<int> pqIdentityKey,
-}) => RustLib.instance.api.crateApiFingerprintHybridFingerprint(
+}) => RustLib.instance.api.libsignalOmemoBridgeFingerprintHybridFingerprint(
   identityKey: identityKey,
   pqIdentityKey: pqIdentityKey,
 );

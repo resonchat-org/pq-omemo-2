@@ -3,22 +3,16 @@
 
 //! Classical / hybrid fingerprints and identity extraction helpers.
 
+use libsignal_omemo_bridge::fingerprint;
 use libsignal_protocol::{PreKeySignalMessage, SessionRecord};
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
-use sha3::{Digest, Sha3_512};
 
 use crate::util::py_err;
 
 #[pyfunction]
-pub(crate) fn hybrid_fingerprint(identity_key: &[u8], pq_identity_key: &[u8]) -> String {
-    let mut h = Sha3_512::new();
-    h.update(b"monocles:omemo2:ik:v2");
-    h.update(&(identity_key.len() as u32).to_be_bytes());
-    h.update(identity_key);
-    h.update(&(pq_identity_key.len() as u32).to_be_bytes());
-    h.update(pq_identity_key);
-    hex::encode(h.finalize())
+pub(crate) fn hybrid_fingerprint(identity_key: &[u8], pq_identity_key: &[u8]) -> PyResult<String> {
+    fingerprint::hybrid_fingerprint(identity_key, pq_identity_key).map_err(py_err)
 }
 
 #[pyfunction]

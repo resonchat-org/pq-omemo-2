@@ -1,7 +1,7 @@
 // Copyright (C) 2026 ResonChat contributors.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-//! One-shot in-memory stores backing a single bridge call. Dart passes the
+//! One-shot in-memory stores backing a single bridge call. Callers pass the
 //! records a call may touch; these stores hand them to libsignal and record
 //! every write so the call can return it.
 

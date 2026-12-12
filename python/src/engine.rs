@@ -5,13 +5,13 @@
 
 use std::time::SystemTime;
 
+use libsignal_omemo_bridge::session::PreKeyBundleData;
 use libsignal_protocol::{
-    CiphertextMessageType, GenericSignedPreKey, IdentityKey, IdentityKeyPair, IdentityKeyStore,
-    InMemSignalProtocolStore, KyberPreKeyId, KyberPreKeyRecord, KyberPreKeyStore, PqIdentityKey,
-    PqIdentityKeyPair, PqSignature, PreKeyBundle, PreKeyId, PreKeyRecord, PreKeySignalMessage,
-    PreKeyStore, PrivateKey, PublicKey, SessionRecord, SessionStore, SignalMessage, SignedPreKeyId,
-    SignedPreKeyRecord, SignedPreKeyStore, kem, message_decrypt_prekey, message_decrypt_signal,
-    message_encrypt, process_prekey_bundle,
+    CiphertextMessageType, GenericSignedPreKey, IdentityKey, IdentityKeyPair,
+    InMemSignalProtocolStore, KyberPreKeyId, KyberPreKeyRecord, KyberPreKeyStore, PreKeyRecord,
+    PreKeySignalMessage, PreKeyStore, PrivateKey, PublicKey, SessionRecord, SessionStore,
+    SignalMessage, SignedPreKeyId, SignedPreKeyRecord, SignedPreKeyStore, message_decrypt_prekey,
+    message_decrypt_signal, message_encrypt, process_prekey_bundle,
 };
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -20,16 +20,6 @@ use rand::TryRngCore as _;
 use rand::rngs::OsRng;
 
 use crate::util::{addr, block, py_err};
-
-fn random_device_id() -> u32 {
-    let mut rng = OsRng.unwrap_err();
-    loop {
-        let v: u32 = rng.try_next_u32().unwrap_or(1) & 0x7FFF_FFFF;
-        if v != 0 {
-            return v;
-        }
-    }
-}
 
 /// Sender ratchet key and chain counter of a received ratchet message
 /// (XEP-0384 heartbeat rule: reply once per ratchet key at counter >= 53).
@@ -55,79 +45,35 @@ pub(crate) struct ProtocolEngine {
     store: InMemSignalProtocolStore,
     our_name: String,
     our_device_id: u32,
-    pq_public: Vec<u8>,
-    pq_keypair: Vec<u8>,
 }
 
 #[pymethods]
 impl ProtocolEngine {
     #[new]
-    #[pyo3(signature = (our_name, device_id=None, identity_public=None, identity_private=None, pq_public=None, pq_keypair=None, registration_id=None))]
+    #[pyo3(signature = (our_name, device_id, identity_public, identity_private, pq_public, pq_keypair, registration_id=None))]
     fn new(
         our_name: String,
-        device_id: Option<u32>,
-        identity_public: Option<Vec<u8>>,
-        identity_private: Option<Vec<u8>>,
-        pq_public: Option<Vec<u8>>,
-        pq_keypair: Option<Vec<u8>>,
+        device_id: u32,
+        identity_public: &[u8],
+        identity_private: &[u8],
+        pq_public: &[u8],
+        pq_keypair: &[u8],
         registration_id: Option<u32>,
     ) -> PyResult<Self> {
-        let mut rng = OsRng.unwrap_err();
-        let (ik_pair, pq_pub, pq_kp) =
-            match (identity_public, identity_private, pq_public, pq_keypair) {
-                (Some(pub_b), Some(priv_b), Some(pq_p), Some(pq_k)) => {
-                    let public = IdentityKey::decode(&pub_b).map_err(py_err)?;
-                    let private = PrivateKey::deserialize(&priv_b).map_err(py_err)?;
-                    (IdentityKeyPair::new(public, private), pq_p, pq_k)
-                }
-                (None, None, None, None) => {
-                    let pair = IdentityKeyPair::generate(&mut rng);
-                    let pq = PqIdentityKeyPair::generate(&mut rng);
-                    (
-                        pair,
-                        pq.public_key().serialize().into_vec(),
-                        pq.serialize().into_vec(),
-                    )
-                }
-                _ => {
-                    return Err(PyValueError::new_err(
-                        "provide all identity/pq key material or none",
-                    ));
-                }
-            };
-        let device = device_id.unwrap_or_else(random_device_id);
-        let reg = registration_id.unwrap_or(device);
-        let mut store = InMemSignalProtocolStore::new(ik_pair, reg).map_err(py_err)?;
+        let public = IdentityKey::decode(identity_public).map_err(py_err)?;
+        let private = PrivateKey::deserialize(identity_private).map_err(py_err)?;
+        let pair = IdentityKeyPair::new(public, private);
+        // The session cipher needs only the classical key pair. Keep these
+        // arguments so the manager can also use an older editable extension.
+        let _ = (pq_public, pq_keypair);
+        let reg = registration_id.unwrap_or(device_id);
+        let mut store = InMemSignalProtocolStore::new(pair, reg).map_err(py_err)?;
         store.identity_store.trust_all_identities();
         Ok(Self {
             store,
             our_name,
-            our_device_id: device,
-            pq_public: pq_pub,
-            pq_keypair: pq_kp,
+            our_device_id: device_id,
         })
-    }
-
-    fn our_device_id(&self) -> u32 {
-        self.our_device_id
-    }
-
-    fn identity_public<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        let pair = block(self.store.get_identity_key_pair())?;
-        Ok(PyBytes::new(py, &pair.identity_key().serialize()))
-    }
-
-    fn identity_private<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        let pair = block(self.store.get_identity_key_pair())?;
-        Ok(PyBytes::new(py, &pair.private_key().serialize()))
-    }
-
-    fn pq_public<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
-        PyBytes::new(py, &self.pq_public)
-    }
-
-    fn pq_keypair<'py>(&self, py: Python<'py>) -> Bound<'py, PyBytes> {
-        PyBytes::new(py, &self.pq_keypair)
     }
 
     fn store_pre_key(&mut self, record: &[u8]) -> PyResult<()> {
@@ -146,10 +92,6 @@ impl ProtocolEngine {
         let rec = KyberPreKeyRecord::deserialize(record).map_err(py_err)?;
         let id = rec.id().map_err(py_err)?;
         block(self.store.save_kyber_pre_key(id, &rec))
-    }
-
-    fn remove_pre_key(&mut self, pre_key_id: u32) -> PyResult<()> {
-        block(self.store.remove_pre_key(PreKeyId::from(pre_key_id)))
     }
 
     fn remove_signed_pre_key(&mut self, signed_pre_key_id: u32) {
@@ -210,6 +152,9 @@ impl ProtocolEngine {
         (pre_keys, kem)
     }
 
+    // Editable installs can load a native extension built before this
+    // module was updated. Keep the original Python calling convention.
+    #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
         remote_name, remote_device_id, identity_key,
         signed_pre_key_id, signed_pre_key_public, signed_pre_key_signature,
@@ -235,49 +180,25 @@ impl ProtocolEngine {
         ik_signature: &[u8],
         kem_binding: &[u8],
     ) -> PyResult<()> {
-        if kem_pre_key_public.first() != Some(&0x0A) {
-            return Err(PyValueError::new_err(
-                "KEM public key must be ML-KEM-1024 (tag 0x0A)",
-            ));
-        }
         let remote = addr(remote_name, remote_device_id)?;
         let local = addr(&self.our_name, self.our_device_id)?;
-        let ik = IdentityKey::decode(identity_key).map_err(py_err)?;
-        let spk_pub = PublicKey::deserialize(signed_pre_key_public).map_err(py_err)?;
-        let kem_pub = kem::PublicKey::deserialize(kem_pre_key_public).map_err(py_err)?;
-
-        let pre_key = match (pre_key_id, pre_key_public) {
-            (Some(id), Some(pk)) => Some((
-                PreKeyId::from(id),
-                PublicKey::deserialize(pk).map_err(py_err)?,
-            )),
-            (None, None) => None,
-            _ => {
-                return Err(PyValueError::new_err(
-                    "pre_key_id and pre_key_public must both be set or both omitted",
-                ));
-            }
-        };
-
-        let bundle = PreKeyBundle::new(
-            1,
-            remote.device_id(),
-            pre_key,
-            SignedPreKeyId::from(signed_pre_key_id),
-            spk_pub,
-            signed_pre_key_signature.to_vec(),
-            KyberPreKeyId::from(kem_pre_key_id),
-            kem_pub,
-            kem_pre_key_signature.to_vec(),
-            ik,
-        )
-        .map_err(py_err)?
-        .with_pq_identity(
-            PqIdentityKey::deserialize(pq_identity_key).map_err(py_err)?,
-            PqSignature::deserialize(pq_signature).map_err(py_err)?,
-            ik_signature.to_vec(),
-            kem_binding.to_vec(),
-        );
+        let bundle = PreKeyBundleData {
+            pre_key_id,
+            pre_key_public: pre_key_public.map(<[u8]>::to_vec),
+            signed_pre_key_id,
+            signed_pre_key_public: signed_pre_key_public.to_vec(),
+            signed_pre_key_signature: signed_pre_key_signature.to_vec(),
+            kem_pre_key_id,
+            kem_pre_key_public: kem_pre_key_public.to_vec(),
+            kem_pre_key_signature: kem_pre_key_signature.to_vec(),
+            identity_key: identity_key.to_vec(),
+            pq_identity_key: pq_identity_key.to_vec(),
+            pq_signature: pq_signature.to_vec(),
+            ik_signature: ik_signature.to_vec(),
+            kem_binding: kem_binding.to_vec(),
+        }
+        .into_bundle(remote.device_id(), 1)
+        .map_err(|e| PyValueError::new_err(e.message))?;
 
         let mut rng = OsRng.unwrap_err();
         block(process_prekey_bundle(

@@ -9,15 +9,20 @@ import 'dart:collection';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:omemo_pq/src/bytes.dart';
 import 'package:omemo_pq/src/base64.dart';
 import 'package:omemo_pq/src/bundle.dart';
 import 'package:omemo_pq/src/constants.dart';
 import 'package:omemo_pq/src/fingerprint.dart';
 import 'package:omemo_pq/src/int64.dart';
-import 'package:omemo_pq/src/rust/api/auth.dart' as auth;
-import 'package:omemo_pq/src/rust/api/error.dart';
-import 'package:omemo_pq/src/rust/api/keys.dart' as keys;
-import 'package:omemo_pq/src/rust/api/session.dart' as session;
+import 'package:omemo_pq/src/rust/api.dart' as bridge;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/auth.dart'
+    as auth;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/error.dart';
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/keys.dart'
+    as keys;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/session.dart'
+    as session;
 
 /// A stored ML-KEM pre-key record.
 class Omemo2KemRecord {
@@ -140,8 +145,8 @@ class Omemo2DeviceState {
     int? deviceId,
     Random? random,
   }) async {
-    final ikp = await keys.generateIdentityKeyPair();
-    final pqid = await keys.generatePqIdentityKeyPair();
+    final ikp = await bridge.generateIdentityKeyPair();
+    final pqid = await bridge.generatePqIdentityKeyPair();
     return Omemo2DeviceState(
       jid: jid,
       deviceId: deviceId ?? omemo2RandomDeviceId(random),
@@ -154,7 +159,7 @@ class Omemo2DeviceState {
 
   Future<int> _generateSignedPreKey(DateTime now) async {
     final id = signedPreKeys.length + 1;
-    final (info, record) = await keys.generateSignedPreKey(
+    final (info, record) = await bridge.generateSignedPreKey(
       id: id,
       timestampMs: omemo2EpochMs(now),
       identityKeyPair: identityKeyPair,
@@ -166,7 +171,7 @@ class Omemo2DeviceState {
 
   /// Generates [count] one-time EC pre-keys after [currentPreKeyId].
   Future<List<int>> _generatePreKeys(int count) async {
-    final generated = await keys.generatePreKeys(
+    final generated = await bridge.generatePreKeys(
       startId: currentPreKeyId + 1,
       count: count,
     );
@@ -184,7 +189,7 @@ class Omemo2DeviceState {
     DateTime now, {
     required bool lastResort,
   }) async {
-    final generated = await keys.generateKemPreKeys(
+    final generated = await bridge.generateKemPreKeys(
       startId: currentKemPreKeyId + 1,
       count: count,
       timestampMs: omemo2EpochMs(now),
@@ -247,7 +252,7 @@ class Omemo2DeviceState {
     final flush = published == null;
     var changed = force;
 
-    if (flush || !_bytesEqual(published.identityKey, identityKey)) {
+    if (flush || !bytesEqual(published.identityKey, identityKey)) {
       changed = true;
     }
 
@@ -261,8 +266,8 @@ class Omemo2DeviceState {
       final info = _signedPreKey(existing);
       spkId = published!.signedPreKeyId;
       final age = at.millisecondsSinceEpoch - omemo2Int(info.timestampMs);
-      if (!_bytesEqual(info.publicKey, published.signedPreKey) ||
-          !_bytesEqual(info.signature, published.signedPreKeySignature) ||
+      if (!bytesEqual(info.publicKey, published.signedPreKey) ||
+          !bytesEqual(info.signature, published.signedPreKeySignature) ||
           age < 0 ||
           age > omemo2SignedPreKeyRotation.inMilliseconds) {
         spkId = await _generateSignedPreKey(at);
@@ -276,7 +281,7 @@ class Omemo2DeviceState {
       for (final e in published.preKeys.entries) {
         final record = preKeys[e.key];
         if (record == null) continue;
-        if (_bytesEqual(_preKey(record).publicKey, e.value)) kept.add(e.key);
+        if (bytesEqual(_preKey(record).publicKey, e.value)) kept.add(e.key);
       }
     }
     final shortfall = omemo2NumPreKeysToPublish - kept.length;
@@ -291,8 +296,8 @@ class Omemo2DeviceState {
       changed = true;
     } else if (flush ||
         published.kemSignedPreKeyId != currentKemSpk.id ||
-        !_bytesEqual(published.kemSignedPreKey, currentKemSpk.info.publicKey) ||
-        !_bytesEqual(
+        !bytesEqual(published.kemSignedPreKey, currentKemSpk.info.publicKey) ||
+        !bytesEqual(
           published.kemSignedPreKeySignature,
           currentKemSpk.info.signature,
         )) {
@@ -311,8 +316,8 @@ class Omemo2DeviceState {
         if (record == null) continue; // May have already been consumed.
         final info = _kemPreKey(record.record);
         if (record.lastResort ||
-            !_bytesEqual(key.publicKey, info.publicKey) ||
-            !_bytesEqual(key.signature, info.signature) ||
+            !bytesEqual(key.publicKey, info.publicKey) ||
+            !bytesEqual(key.signature, info.signature) ||
             !live.add(key.id)) {
           changed = true;
         }
@@ -320,7 +325,7 @@ class Omemo2DeviceState {
       final publishedPq = published.pqIdentity;
       if (live.length < omemo2MinKemPreKeys ||
           publishedPq == null ||
-          !_bytesEqual(publishedPq.pqIdentityKey, pqIdentityKey) ||
+          !bytesEqual(publishedPq.pqIdentityKey, pqIdentityKey) ||
           (!changed && !await published.verifyPqIdentity())) {
         changed = true;
       }
@@ -375,7 +380,7 @@ class Omemo2DeviceState {
           auth.KemPreKeyPublic(id: k.id, publicKey: k.publicKey),
       ],
     );
-    final sigs = await auth.signBundle(
+    final sigs = await bridge.signBundle(
       identityKeyPair: identityKeyPair,
       pqIdentityKeyPair: pqIdentityKeyPair,
       signedPreKeyId: spkId,
@@ -509,11 +514,3 @@ class Omemo2DeviceState {
 /// `SQLiteAxolotlStore` device id: uniform in [1, 2^31 - 1].
 int omemo2RandomDeviceId([Random? random]) =>
     1 + (random ?? Random.secure()).nextInt(0x7FFFFFFE);
-
-bool _bytesEqual(List<int> a, List<int> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
-}

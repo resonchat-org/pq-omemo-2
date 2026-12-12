@@ -8,7 +8,6 @@
 //! KMAC256 is built on the cSHAKE256 of `sha3` and AES-GCM is
 //! `signal-crypto`'s, both already in the protocol crate's tree.
 
-use flutter_rust_bridge::frb;
 use sha3::digest::{ExtendableOutput, Update};
 use sha3::{CShake256, CShake256Core};
 use signal_crypto::{Aes256GcmDecryption, Aes256GcmEncryption};
@@ -109,7 +108,6 @@ fn authentication_failure(message: &str) -> OmemoPqError {
 }
 
 /// Encrypt an SCE envelope under `message_key` for the given context.
-#[frb(sync)]
 pub fn encrypt_sce_payload(
     sce_xml: Vec<u8>,
     message_key: Vec<u8>,
@@ -134,7 +132,6 @@ pub fn encrypt_sce_payload(
 }
 
 /// Check the key commitment, then decrypt and authenticate the payload.
-#[frb(sync)]
 pub fn decrypt_sce_payload(
     payload: Vec<u8>,
     message_key: Vec<u8>,

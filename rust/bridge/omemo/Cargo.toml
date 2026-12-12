@@ -1,0 +1,17 @@
+[package]
+name = "libsignal-omemo-bridge"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+libsignal-protocol = { path = "../../protocol", features = ["mlkem1024"] }
+signal-crypto = { path = "../../crypto" }
+async-trait = "0.1"
+futures = { version = "0.3", default-features = false, features = ["executor"] }
+hex = "0.4"
+rand = "0.9.4"
+sha3 = "0.10"
+subtle = "2.6"
+zeroize = "1.8"

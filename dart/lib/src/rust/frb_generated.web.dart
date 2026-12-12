@@ -6,16 +6,17 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
-import 'api/auth.dart';
-import 'api/error.dart';
-import 'api/fingerprint.dart';
-import 'api/keys.dart';
-import 'api/payload.dart';
-import 'api/session.dart';
+import 'api.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
+import 'third_party/libsignal_omemo_bridge/auth.dart';
+import 'third_party/libsignal_omemo_bridge/error.dart';
+import 'third_party/libsignal_omemo_bridge/fingerprint.dart';
+import 'third_party/libsignal_omemo_bridge/keys.dart';
+import 'third_party/libsignal_omemo_bridge/payload.dart';
+import 'third_party/libsignal_omemo_bridge/session.dart';
 
 abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustLibApiImplPlatform({

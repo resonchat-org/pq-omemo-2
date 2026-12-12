@@ -6,7 +6,8 @@
 
 import 'dart:typed_data';
 
-import 'package:omemo_pq/src/rust/api/fingerprint.dart' as rust;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/fingerprint.dart'
+    as rust;
 import 'package:omemo_pq/src/wire_id.dart';
 
 /// `CryptoHelper.bytesToHex`.

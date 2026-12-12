@@ -11,6 +11,7 @@ import 'dart:typed_data';
 
 import 'package:xml/xml.dart';
 
+import 'package:omemo_pq/src/bytes.dart';
 import 'package:omemo_pq/src/bundle.dart';
 import 'package:omemo_pq/src/constants.dart';
 import 'package:omemo_pq/src/device.dart';
@@ -21,9 +22,12 @@ import 'package:omemo_pq/src/jid.dart';
 import 'package:omemo_pq/src/lock.dart';
 import 'package:omemo_pq/src/message.dart';
 import 'package:omemo_pq/src/payload.dart';
-import 'package:omemo_pq/src/rust/api/auth.dart' as auth;
-import 'package:omemo_pq/src/rust/api/error.dart';
-import 'package:omemo_pq/src/rust/api/session.dart' as rs;
+import 'package:omemo_pq/src/rust/api.dart' as bridge;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/auth.dart'
+    as auth;
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/error.dart';
+import 'package:omemo_pq/src/rust/third_party/libsignal_omemo_bridge/session.dart'
+    as rs;
 import 'package:omemo_pq/src/sce.dart';
 import 'package:omemo_pq/src/store.dart';
 import 'package:omemo_pq/src/trust.dart';
@@ -313,7 +317,7 @@ class Omemo2Manager {
     final pqIk = await _verifiedPqIdentityFromBundle(bundle, fp);
     if (pqIk == null) return Omemo2PinReconcileResult.invalidBundle;
     final pinned = await store.pinIfAbsent(name, fp, pqIk);
-    return _bytesEqual(pinned, pqIk)
+    return bytesEqual(pinned, pqIk)
         ? Omemo2PinReconcileResult.pinned
         : Omemo2PinReconcileResult.conflict;
   }
@@ -386,12 +390,12 @@ class Omemo2Manager {
     final pqIdentityKey = Uint8List.fromList(peerPq.pqIdentityKey);
     final ikFp = omemo2ClassicalFingerprint(identityKey);
     final pinned = await store.pinnedPqIdentity(name, ikFp);
-    if (pinned != null && !_bytesEqual(pinned, pqIdentityKey)) {
+    if (pinned != null && !bytesEqual(pinned, pqIdentityKey)) {
       throw Omemo2PqIdentityChangedException(name, ikFp);
     }
     final Uint8List record;
     try {
-      record = await rs.sessionProcessBundle(
+      record = await bridge.sessionProcessBundle(
         local: _device.local,
         remoteJid: name,
         remoteDeviceId: rid,
@@ -420,7 +424,7 @@ class Omemo2Manager {
     }
     // Rust verifies the bundle while building the session in a per-call store.
     final nowPinned = await store.pinIfAbsent(name, ikFp, pqIdentityKey);
-    if (!_bytesEqual(nowPinned, pqIdentityKey)) {
+    if (!bytesEqual(nowPinned, pqIdentityKey)) {
       throw Omemo2PqIdentityChangedException(name, ikFp);
     }
     await store.storeSession(name, rid, record);
@@ -577,7 +581,7 @@ class Omemo2Manager {
       if (!status.isTrustedAndActive) return false;
     }
     try {
-      final result = await rs.sessionEncrypt(
+      final result = await bridge.sessionEncrypt(
         local: _device.local,
         remoteJid: name,
         remoteDeviceId: rid,
@@ -603,7 +607,7 @@ class Omemo2Manager {
     final kex = message.kexEntries();
     if (kex.isEmpty) return;
     try {
-      final sigs = await auth.signKexAuth(
+      final sigs = await bridge.signKexAuth(
         senderJid: jid,
         senderDeviceId: deviceId,
         identityKeyPair: _device.identityKeyPair,
@@ -692,7 +696,7 @@ class Omemo2Manager {
         );
       }
       final pinned = await store.pinIfAbsent(sender, fp, handshake);
-      if (!_bytesEqual(pinned, handshake)) {
+      if (!bytesEqual(pinned, handshake)) {
         throw Omemo2PqIdentityChangedException(sender, fp);
       }
       consumedPreKeys = await _storePreKeySession(sender, sid, received);
@@ -715,7 +719,7 @@ class Omemo2Manager {
     if (received.counter != null &&
         received.counter! >= omemo2HeartbeatCounterThreshold) {
       final previous = _heartbeatRatchetKeys[(sender, sid)];
-      if (previous == null || !_bytesEqual(previous, received.ratchetKey!)) {
+      if (previous == null || !bytesEqual(previous, received.ratchetKey!)) {
         _heartbeatRatchetKeys[(sender, sid)] = received.ratchetKey!;
         heartbeatDue = status.isTrustedAndActive;
       }
@@ -752,7 +756,7 @@ class Omemo2Manager {
       } catch (_) {
         continue;
       }
-      if (senderIdentity != null && !_bytesEqual(senderIdentity, ik)) {
+      if (senderIdentity != null && !bytesEqual(senderIdentity, ik)) {
         throw const Omemo2HandshakeAuthenticationException(
           'pre-key messages for this device name different identity keys',
         );
@@ -769,7 +773,7 @@ class Omemo2Manager {
     }
     bool valid;
     try {
-      valid = await auth.verifyKexAuth(
+      valid = await bridge.verifyKexAuth(
         senderJid: sender,
         senderDeviceId: message.sid,
         senderIdentityKey: senderIdentity,
@@ -797,7 +801,7 @@ class Omemo2Manager {
     }
     final ikFp = omemo2ClassicalFingerprint(senderIdentity);
     final pinned = await store.pinnedPqIdentity(sender, ikFp);
-    if (pinned != null && !_bytesEqual(pinned, pqAuth.pqIdentityKey)) {
+    if (pinned != null && !bytesEqual(pinned, pqAuth.pqIdentityKey)) {
       throw Omemo2PqIdentityChangedException(sender, ikFp);
     }
     return pqAuth.pqIdentityKey;
@@ -857,7 +861,7 @@ class Omemo2Manager {
         'PreKeyWhisperMessage did not contain a PreKeyId',
       );
     }
-    if (sessionIk != null && !_bytesEqual(sessionIk, info.identityKey)) {
+    if (sessionIk != null && !bytesEqual(sessionIk, info.identityKey)) {
       throw const Omemo2CryptoException(
         'Received PreKeyWhisperMessage but preexisting identity key changed.',
       );
@@ -865,7 +869,7 @@ class Omemo2Manager {
     final kemId = info.kemPreKeyId;
     final rs.PreKeyDecryptResult result;
     try {
-      result = await rs.sessionDecryptPrekey(
+      result = await bridge.sessionDecryptPrekey(
         local: _device.local,
         remoteJid: sender,
         remoteDeviceId: sid,
@@ -961,7 +965,7 @@ class Omemo2Manager {
     }
     final rs.SignalDecryptResult result;
     try {
-      result = await rs.sessionDecryptSignal(
+      result = await bridge.sessionDecryptSignal(
         local: _device.local,
         remoteJid: sender,
         remoteDeviceId: sid,
@@ -1031,12 +1035,4 @@ class _Received {
   final rs.KemPreKeyUse? kemPreKeyUse;
   final int? counter;
   final Uint8List? ratchetKey;
-}
-
-bool _bytesEqual(List<int> a, List<int> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
 }

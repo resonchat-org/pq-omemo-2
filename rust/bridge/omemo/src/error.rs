@@ -3,7 +3,7 @@
 
 use libsignal_protocol::SignalProtocolError;
 
-/// Coarse classification of a failure, for Dart-side dispatch.
+/// Coarse classification of a failure, for caller-side dispatch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OmemoPqErrorKind {
     InvalidArgument,
@@ -30,14 +30,14 @@ pub struct OmemoPqError {
 }
 
 impl OmemoPqError {
-    pub(crate) fn new(kind: OmemoPqErrorKind, message: impl Into<String>) -> Self {
+    pub fn new(kind: OmemoPqErrorKind, message: impl Into<String>) -> Self {
         Self {
             kind,
             message: message.into(),
         }
     }
 
-    pub(crate) fn invalid_argument(message: impl Into<String>) -> Self {
+    pub fn invalid_argument(message: impl Into<String>) -> Self {
         Self::new(OmemoPqErrorKind::InvalidArgument, message)
     }
 

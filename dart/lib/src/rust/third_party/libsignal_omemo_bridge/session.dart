@@ -3,87 +3,21 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
-import '../frb_generated.dart';
+import '../../frb_generated.dart';
 import 'error.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `address`, `identity_store`, `load_session`, `remote_identity`, `time`
-
-/// monocles `buildSessionFromOmemo2PEP` → `SessionBuilder.process`: verifies
-/// the EC and KEM pre-key signatures and both v4 transcript signatures, then
-/// runs PQXDH and returns the new session record.
-Future<Uint8List> sessionProcessBundle({
-  required LocalIdentity local,
-  required String remoteJid,
-  required int remoteDeviceId,
-  Uint8List? session,
-  required PreKeyBundleData bundle,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiSessionSessionProcessBundle(
-  local: local,
-  remoteJid: remoteJid,
-  remoteDeviceId: remoteDeviceId,
-  session: session,
-  bundle: bundle,
-  nowMs: nowMs,
-);
-
-/// monocles `XmppAxolotlSession.processSending`.
-Future<EncryptResult> sessionEncrypt({
-  required LocalIdentity local,
-  required String remoteJid,
-  required int remoteDeviceId,
-  required List<int> session,
-  required List<int> plaintext,
-  required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiSessionSessionEncrypt(
-  local: local,
-  remoteJid: remoteJid,
-  remoteDeviceId: remoteDeviceId,
-  session: session,
-  plaintext: plaintext,
-  nowMs: nowMs,
-);
-
-Future<SignalDecryptResult> sessionDecryptSignal({
-  required LocalIdentity local,
-  required String remoteJid,
-  required int remoteDeviceId,
-  required List<int> session,
-  required List<int> ciphertext,
-}) => RustLib.instance.api.crateApiSessionSessionDecryptSignal(
-  local: local,
-  remoteJid: remoteJid,
-  remoteDeviceId: remoteDeviceId,
-  session: session,
-  ciphertext: ciphertext,
-);
-
-/// monocles `XmppAxolotlSession.processReceiving` for a PreKey message. The
-/// caller passes exactly the records the message references (see
-/// `parse_prekey_message`); a missing one surfaces as the matching
-/// `Invalid*PreKeyId` error.
-Future<PreKeyDecryptResult> sessionDecryptPrekey({
-  required LocalIdentity local,
-  required String remoteJid,
-  required int remoteDeviceId,
-  required PreKeyDecryptInput input,
-}) => RustLib.instance.api.crateApiSessionSessionDecryptPrekey(
-  local: local,
-  remoteJid: remoteJid,
-  remoteDeviceId: remoteDeviceId,
-  input: input,
-);
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `into_bundle`, `session_decrypt_prekey`, `session_decrypt_signal`, `session_encrypt`, `session_process_bundle`
 
 PreKeyMessageInfo parsePrekeyMessage({required List<int> ciphertext}) => RustLib
     .instance
     .api
-    .crateApiSessionParsePrekeyMessage(ciphertext: ciphertext);
+    .libsignalOmemoBridgeSessionParsePrekeyMessage(ciphertext: ciphertext);
 
 SessionInfo sessionInfo({
   required List<int> session,
   required PlatformInt64 nowMs,
-}) => RustLib.instance.api.crateApiSessionSessionInfo(
+}) => RustLib.instance.api.libsignalOmemoBridgeSessionSessionInfo(
   session: session,
   nowMs: nowMs,
 );

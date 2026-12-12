@@ -3,11 +3,10 @@
 
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
-import '../frb_generated.dart';
-import 'error.dart';
+import '../../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `kex_entries`, `sign_both`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `sign_bundle`, `sign_kex_auth`, `verify_bundle`, `verify_kex_auth`
 
 /// `pq_kem_binding`: digest over `kem-spk` and the one-time KEM pre-keys in
 /// document order (`monocles:omemo2:kem-binding:v2`).
@@ -15,75 +14,10 @@ Uint8List computeKemBinding({
   required int kemSignedPreKeyId,
   required List<int> kemSignedPreKeyPublic,
   required List<KemPreKeyPublic> oneTime,
-}) => RustLib.instance.api.crateApiAuthComputeKemBinding(
+}) => RustLib.instance.api.libsignalOmemoBridgeAuthComputeKemBinding(
   kemSignedPreKeyId: kemSignedPreKeyId,
   kemSignedPreKeyPublic: kemSignedPreKeyPublic,
   oneTime: oneTime,
-);
-
-/// Sign our bundle's v4 transcript with both identities.
-Future<DualSignature> signBundle({
-  required List<int> identityKeyPair,
-  required List<int> pqIdentityKeyPair,
-  required int signedPreKeyId,
-  required List<int> signedPreKeyPublic,
-  required List<int> kemBinding,
-}) => RustLib.instance.api.crateApiAuthSignBundle(
-  identityKeyPair: identityKeyPair,
-  pqIdentityKeyPair: pqIdentityKeyPair,
-  signedPreKeyId: signedPreKeyId,
-  signedPreKeyPublic: signedPreKeyPublic,
-  kemBinding: kemBinding,
-);
-
-/// monocles `PqBundle.verify`: both signatures over the v4 transcript.
-Future<bool> verifyBundle({
-  required List<int> identityKey,
-  required List<int> pqIdentityKey,
-  required DualSignature signature,
-  required int signedPreKeyId,
-  required List<int> signedPreKeyPublic,
-  required List<int> kemBinding,
-}) => RustLib.instance.api.crateApiAuthVerifyBundle(
-  identityKey: identityKey,
-  pqIdentityKey: pqIdentityKey,
-  signature: signature,
-  signedPreKeyId: signedPreKeyId,
-  signedPreKeyPublic: signedPreKeyPublic,
-  kemBinding: kemBinding,
-);
-
-/// monocles `PqAuthSigner`: sign the kex-auth transcript over every pre-key
-/// message of the stanza with both identities.
-Future<DualSignature> signKexAuth({
-  required String senderJid,
-  required int senderDeviceId,
-  required List<int> identityKeyPair,
-  required List<int> pqIdentityKeyPair,
-  required List<KexAuthKey> keys,
-}) => RustLib.instance.api.crateApiAuthSignKexAuth(
-  senderJid: senderJid,
-  senderDeviceId: senderDeviceId,
-  identityKeyPair: identityKeyPair,
-  pqIdentityKeyPair: pqIdentityKeyPair,
-  keys: keys,
-);
-
-/// monocles `PqAuth.verify` (libsignal `pq_kex_auth_verify`).
-Future<bool> verifyKexAuth({
-  required String senderJid,
-  required int senderDeviceId,
-  required List<int> senderIdentityKey,
-  required List<int> senderPqIdentityKey,
-  required DualSignature signature,
-  required List<KexAuthKey> keys,
-}) => RustLib.instance.api.crateApiAuthVerifyKexAuth(
-  senderJid: senderJid,
-  senderDeviceId: senderDeviceId,
-  senderIdentityKey: senderIdentityKey,
-  senderPqIdentityKey: senderPqIdentityKey,
-  signature: signature,
-  keys: keys,
 );
 
 class DualSignature {
