@@ -344,8 +344,8 @@ func TestPersistentRosterAndInFlightSession(t *testing.T) {
 		t.Fatal(infos)
 	}
 	check(t, a.SetGroupMembers(room, nil))
-	if _, err := a.Encrypt(Outgoing{To: room}); !errors.Is(err, ErrNoRecipient) {
-		t.Fatal(err)
+	if len(must(a.Encrypt(Outgoing{To: room})).Blocks) != 0 {
+		t.Fatal("empty roster")
 	}
 }
 
@@ -484,5 +484,26 @@ func TestVerifyHybridPreservesCertificateTrust(t *testing.T) {
 	check(t, a.VerifyHybrid(b.Address().JID, bundle, fp.Hybrid))
 	if got := must(a.Sessions(b.Address().JID))[0].Trust; got != VerifiedX509 {
 		t.Fatalf("same-pin verification changed certificate trust to %v", got)
+	}
+}
+
+func TestRoomRosterAndExplicitAudience(t *testing.T) {
+	a, b, own := device("a@ex", 1), device("b@ex", 2), device("a@ex", 3)
+	link(t, a, own)
+	out := Outgoing{To: "room@muc", Content: Content{Body: "room"}}
+	members := []string{"b@ex", "missing@ex"}
+	check(t, a.SetGroupMembers(out.To, members))
+	out.AllowEmpty = true
+	if _, err := a.Encrypt(out); !errors.Is(err, ErrNoRecipient) {
+		t.Fatal(err)
+	}
+	link(t, a, b)
+	msg := must(a.Encrypt(out))
+	if must(b.Decrypt(Incoming{From: "a@ex", To: out.To, Message: msg})).Content.Body != "room" {
+		t.Fatal("missing remote key")
+	}
+	out.Recipients = members
+	if _, err := a.Encrypt(out); !errors.Is(err, ErrNoRecipient) {
+		t.Fatal(err)
 	}
 }

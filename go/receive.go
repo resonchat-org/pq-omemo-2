@@ -35,6 +35,7 @@ type Decrypted struct {
 	// PQPinMissing asks the client to fetch the sender bundle for ReconcilePin.
 	PQPinMissing bool
 	Reflected    bool
+	NoPayload    bool // Ignore a header-only stanza without advancing a session.
 }
 
 type preKeyInfo struct {
@@ -66,6 +67,9 @@ func (m *Manager) candidates(sender Address, msg EncryptedMessage) ([]candidate,
 				indices = append(indices, len(transcript)-1)
 			}
 			list = append(list, candidate{key: key})
+		}
+		for _, key := range block.overflowKEX {
+			transcript = append(transcript, [3]any{jid, key.RID, key.Data})
 		}
 	}
 	if len(indices) != 0 {
@@ -210,6 +214,9 @@ func (m *Manager) Decrypt(in Incoming) (Decrypted, error) {
 	to := bare(in.To)
 	if sender.JID == "" || to == "" {
 		return none, ErrInvalidMessage
+	}
+	if msg.Payload == nil {
+		return Decrypted{Sender: sender, NoPayload: true}, nil
 	}
 	candidates, err := m.candidates(sender, msg)
 	if err != nil {

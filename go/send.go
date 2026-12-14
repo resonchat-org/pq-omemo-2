@@ -20,7 +20,8 @@ type Outgoing struct {
 	AllowEmpty bool
 }
 
-// Encrypt requires at least one usable device for every remote recipient.
+// Encrypt follows the room roster when no override is supplied. One reachable
+// remote member is sufficient there. Explicit recipients are all required.
 func (m *Manager) Encrypt(o Outgoing) (EncryptedMessage, error) {
 	return m.send(o, nil)
 }
@@ -48,6 +49,7 @@ func (m *Manager) send(o Outgoing, only *Address) (EncryptedMessage, error) {
 	defer m.mu.Unlock()
 	var none EncryptedMessage
 	to := bare(o.To)
+	fromRoster := false
 	if o.Recipients == nil {
 		members, err := read[[]string](m.store, "group/"+to)
 		if err != nil {
@@ -56,10 +58,14 @@ func (m *Manager) send(o Outgoing, only *Address) (EncryptedMessage, error) {
 		if members == nil {
 			o.Recipients = []string{to}
 		} else {
+			fromRoster = true
 			o.Recipients = *members
 		}
 	}
 	allowEmpty := only == nil && (o.AllowEmpty || to == m.local.JID)
+	if fromRoster {
+		allowEmpty = len(o.Recipients) == 0
+	}
 	if to == "" || len(o.Recipients) == 0 && !allowEmpty {
 		return none, ErrNoRecipient
 	}
@@ -92,6 +98,9 @@ func (m *Manager) send(o Outgoing, only *Address) (EncryptedMessage, error) {
 				continue
 			}
 			ids = append(ids, id)
+		}
+		if len(ids) == 0 && fromRoster {
+			continue
 		}
 		if len(ids) == 0 && (jid != m.local.JID || only != nil) || len(ids) > MaxDevices {
 			return none, ErrNoRecipient
@@ -134,12 +143,16 @@ func (m *Manager) send(o Outgoing, only *Address) (EncryptedMessage, error) {
 		msg.Auth = &Auth{bytes.Clone(m.public.PQ), *result.Signature}
 	}
 	c := changes{}
+	remoteWrapped := false
 	for i, k := range result.Messages {
 		if k == nil {
 			// A stale sender chain has no replacement record to commit.
 			continue
 		}
 		a := destinations[i]
+		if a.JID != m.local.JID {
+			remoteWrapped = true
+		}
 		delete(required, a.JID)
 		if len(msg.Blocks) == 0 || msg.Blocks[len(msg.Blocks)-1].JID != a.JID {
 			msg.Blocks = append(msg.Blocks, KeyBlock{JID: a.JID})
@@ -148,7 +161,7 @@ func (m *Manager) send(o Outgoing, only *Address) (EncryptedMessage, error) {
 		b.Keys = append(b.Keys, MessageKey{a.ID, k.KEX, k.Data})
 		c[a.record()] = k.Session
 	}
-	if len(required) != 0 {
+	if len(required) != 0 && !(fromRoster && remoteWrapped) {
 		return none, ErrMissingSession
 	}
 	if err = msg.validate(true); err != nil {

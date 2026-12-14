@@ -454,8 +454,8 @@ class Omemo2Manager {
   /// or every MUC occupant's real JID); our own other devices are always
   /// added. [to] is the SCE `<to>`: the room bare JID in a MUC, otherwise
   /// the counterpart. Only trusted-and-active sessions are added. Unless
-  /// [acceptEmpty] (empty MUC, chat with ourselves), a message no remote
-  /// device can read is refused with [Omemo2NoRecipientException].
+  /// sending to ourselves or using [acceptEmpty] for an empty MUC, at least
+  /// one remote device must be able to read the message.
   Future<Omemo2EncryptedMessage> encrypt({
     required Iterable<String> recipients,
     required String to,
@@ -472,6 +472,7 @@ class Omemo2Manager {
         extraContent: extraContent,
       );
 
+      final allowEmpty = acceptEmpty || omemo2BareJid(to) == jid;
       final remote = <(String, int)>[];
       for (final r in {for (final r in recipients) omemo2BareJid(r)}) {
         if (r == jid) continue;
@@ -479,7 +480,7 @@ class Omemo2Manager {
           remote.add((r, rid));
         }
       }
-      if (remote.isEmpty && !acceptEmpty) {
+      if (remote.isEmpty && !allowEmpty) {
         throw const Omemo2NoRecipientException(
           'no OMEMO2 session for recipient',
         );
@@ -495,7 +496,7 @@ class Omemo2Manager {
         if (rid == deviceId) continue;
         await _addDevice(message, jid, rid, messageKey);
       }
-      if (!addedRemote && !acceptEmpty) {
+      if (!addedRemote && !allowEmpty) {
         throw const Omemo2NoRecipientException(
           'no trusted and active OMEMO2 recipient device — refusing to send',
         );

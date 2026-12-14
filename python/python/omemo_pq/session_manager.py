@@ -21,7 +21,6 @@ from omemo_pq.exceptions import (
     InvalidBundle,
     KeyExchangeMessage,
     MessageNotForDevice,
-    NoDevicesFound,
     PqAuthFailed,
     PqIdentityChanged,
     SelfMessage,
@@ -382,16 +381,9 @@ class OMEMOPQSessionManager(Observable):
         """
         to_jid = sce_to if sce_to is not None else address
         with self._lock:
-            try:
-                devices = self._get_devices_for_enc(address, groupchat=groupchat)
-            except NoDevicesFound:
-                self._log.warning("No devices for encryption: %s", address)
-                return None
-
+            devices = self._get_devices_for_enc(address, groupchat=groupchat)
             mk = new_message_key()
-            keys, kex_entries = self._encrypt_key_for_devices(mk, devices)
-            if not keys:
-                return None
+            keys = self._encrypt_key_for_devices(mk, devices)
             if not self._has_remote_recipient(address, keys, groupchat=groupchat):
                 self._log.warning("No remote device key for %s; not sending", address)
                 return None
@@ -405,7 +397,7 @@ class OMEMOPQSessionManager(Observable):
             enc = encrypt_sce_payload(
                 sce, mk, self._our_address, to_jid, self._our_device_id
             )
-            return self._make_message(keys, kex_entries, enc.ciphertext, enc.commit)
+            return self._make_message(keys, enc.ciphertext, enc.commit)
 
     def encrypt_key_transport(
         self, address: str, devices: list[int]
@@ -413,7 +405,7 @@ class OMEMOPQSessionManager(Observable):
         """Heal / heartbeat / session completion: empty SCE envelope (§4.10)."""
         with self._lock:
             mk = new_message_key()
-            keys, kex_entries = self._encrypt_key_for_devices(
+            keys = self._encrypt_key_for_devices(
                 mk, [(address, device) for device in devices]
             )
             if not keys:
@@ -422,13 +414,12 @@ class OMEMOPQSessionManager(Observable):
             enc = encrypt_sce_payload(
                 sce, mk, self._our_address, address, self._our_device_id
             )
-            return self._make_message(keys, kex_entries, enc.ciphertext, enc.commit)
+            return self._make_message(keys, enc.ciphertext, enc.commit)
 
     def _encrypt_key_for_devices(
         self, mk: bytes, devices: Iterable[tuple[str, int]]
-    ) -> tuple[dict[str, dict[int, tuple[bytes, bool]]], list[tuple[str, int, bytes]]]:
+    ) -> dict[str, dict[int, tuple[bytes, bool]]]:
         keys: dict[str, dict[int, tuple[bytes, bool]]] = defaultdict(dict)
-        kex_entries: list[tuple[str, int, bytes]] = []
         for addr, device in devices:
             try:
                 self._load_session_if_needed(addr, device)
@@ -436,12 +427,9 @@ class OMEMOPQSessionManager(Observable):
             except Exception:
                 self._log.exception("encrypt failed for %s:%s", addr, device)
                 continue
-            ct_b = bytes(ct)
-            keys[addr][device] = (ct_b, is_prekey)
-            if is_prekey:
-                kex_entries.append((addr, device, ct_b))
+            keys[addr][device] = (bytes(ct), is_prekey)
             self._persist_session(addr, device)
-        return dict(keys), kex_entries
+        return dict(keys)
 
     def _has_remote_recipient(
         self,
@@ -455,27 +443,32 @@ class OMEMOPQSessionManager(Observable):
         if any(addr.lower() != own for addr in keys):
             return True
         if groupchat:
-            return not self.get_group_members(address)
+            return (
+                address in self._group_member_store
+                and not self.get_group_members(address)
+            )
         return address.lower() == own
 
     def _make_message(
         self,
         keys: dict[str, dict[int, tuple[bytes, bool]]],
-        kex_entries: list[tuple[str, int, bytes]],
         payload: bytes,
         commit: bytes,
     ) -> OMEMOPQMessage:
+        # Device iteration can interleave owners. Sign the grouped wire order.
+        entries = [
+            (jid, rid, key, kex)
+            for jid, block in keys.items()
+            for rid, (key, kex) in block.items()
+        ]
+        kex_entries = [(jid, rid, key) for jid, rid, key, kex in entries if kex]
         return OMEMOPQMessage(
             sid=self._our_device_id,
             keys=keys,
             payload=payload,
             commit=commit,
             pq_auth=self._sign_kex_auth(kex_entries) if kex_entries else None,
-            entries=[
-                (jid, rid, key, kex)
-                for jid, block in keys.items()
-                for rid, (key, kex) in block.items()
-            ],
+            entries=entries,
         )
 
     def _sign_kex_auth(
@@ -521,6 +514,9 @@ class OMEMOPQSessionManager(Observable):
                 raise SelfMessage
 
             # Session completion also carries a committed, encrypted SCE envelope.
+            if omemo_message.payload is None and omemo_message.commit is None:
+                # Nothing to display or acknowledge. Never process a header alone.
+                raise KeyExchangeMessage
             if omemo_message.payload is None or omemo_message.commit is None:
                 raise DecryptionFailed("missing PQ payload or commitment")
             if len(omemo_message.payload) < 16 or len(omemo_message.commit) != 64:
@@ -618,14 +614,22 @@ class OMEMOPQSessionManager(Observable):
         document order and at most MAX_KEY_CANDIDATES (monocles capCandidates).
         """
         own = self._our_address.lower()
-        candidates = [
-            (key, kex)
-            for jid, rid, key, kex in self._message_entries(omemo_message)
-            if jid.lower() == own and rid == self._our_device_id
-        ]
+        candidates = []
+        count = 0
+        # Only cap selection. Verification still covers every KEX in wire order.
+        for jid, rid, key, kex in self._message_entries(omemo_message):
+            if jid.partition("/")[0].lower() != own:
+                continue
+            count += 1
+            if count > min(128, self._config.max_devices_per_jid):
+                break
+            if rid == self._our_device_id:
+                candidates.append((key, kex))
+                if len(candidates) == MAX_KEY_CANDIDATES:
+                    break
         if not candidates:
             raise MessageNotForDevice
-        return candidates[:MAX_KEY_CANDIDATES]
+        return candidates
 
     @staticmethod
     def _message_entries(
@@ -693,7 +697,7 @@ class OMEMOPQSessionManager(Observable):
         if omemo_message.pq_auth is None:
             raise PqAuthFailed("missing pq-auth on kex message")
         entries = [
-            (jid, rid, key)
+            (jid.partition("/")[0], rid, key)
             for jid, rid, key, kex in self._message_entries(omemo_message)
             if kex
         ]
@@ -823,7 +827,10 @@ class OMEMOPQSessionManager(Observable):
     def update_devicelist(self, address: str, devicelist: list[int]) -> None:
         capped = list(devicelist)[: self._config.max_devices_per_jid]
         for device in list(capped):
-            if device == self.get_our_device():
+            if (
+                address.lower() == self._our_address.lower()
+                and device == self.get_our_device()
+            ):
                 continue
             count = self._storage.get_unacknowledged_count(address, device)
             if count > self._config.unacknowledged_count:
@@ -840,7 +847,8 @@ class OMEMOPQSessionManager(Observable):
 
     def get_devices(self, address: str, without_self: bool = False) -> set[int]:
         devices = set(self._device_store[address])
-        if without_self:
+        # Device numbers are scoped to the owner, including our own number.
+        if without_self and address.lower() == self._our_address.lower():
             devices.discard(self.get_our_device())
         return devices
 
@@ -850,7 +858,7 @@ class OMEMOPQSessionManager(Observable):
     def get_group_members(
         self, group_address: str, without_self: bool = True
     ) -> set[str]:
-        members = set(self._group_member_store[group_address])
+        members = set(self._group_member_store.get(group_address, ()))
         if without_self:
             members.discard(self._our_address)
         return members
@@ -875,8 +883,6 @@ class OMEMOPQSessionManager(Observable):
         for d in self.get_devices(self._our_address, without_self=True):
             if self._storage.is_trusted(self._our_address, d):
                 devices.append((self._our_address, d))
-        if not devices:
-            raise NoDevicesFound
         return set(devices)
 
     def _check_pre_key_count(self) -> None:

@@ -1,0 +1,33 @@
+{
+  "name": "@resonchat/pq-omemo-2",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "exports": "./index.ts",
+  "scripts": {
+    "build:native": "node scripts/build-native.ts",
+    "test": "node --test --test-isolation=none test/*.test.ts",
+    "prepack": "tsc && node scripts/build-native.ts --pack",
+    "build:wasm": "cd rust && wasm-pack build --target web --release --out-dir ../web --out-name bridge -- --locked && cd .. && tsc -p tsconfig.web.json && node scripts/package-web.ts",
+    "test:wasm": "node --test --test-isolation=none test/wasm.integration.ts"
+  },
+  "dependencies": {
+    "saxes": "^6.0.0"
+  },
+  "files": [
+    "dist/*.js",
+    "dist/*.d.ts",
+    "!dist/bytes.d.ts",
+    "!dist/native.d.ts",
+    "!dist/platform.d.ts",
+    "dist/native/*/omemo_pq.node"
+  ],
+  "publishConfig": {
+    "exports": "./dist/index.js"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "5.9.3"
+  }
+}

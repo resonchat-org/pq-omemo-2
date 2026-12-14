@@ -293,7 +293,7 @@ void main() {
   });
 
   test(
-    'a message to ourselves needs acceptEmpty and reaches our devices',
+    'a note to ourselves reaches our other devices by default',
     () async {
       final alice2 = await Peer.create('alice@example.com');
       await alice.manager.buildSession(
@@ -301,20 +301,11 @@ void main() {
         alice2.id,
         alice2.published!,
       );
-      await expectLater(
-        alice.manager.encrypt(
-          recipients: [alice.jid],
-          to: alice.jid,
-          body: 'x',
-        ),
-        throwsA(isA<Omemo2NoRecipientException>()),
-      );
       final m = wire(
         await alice.manager.encrypt(
           recipients: [alice.jid],
           to: alice.jid,
           body: 'note',
-          acceptEmpty: true,
         ),
       );
       expect(m.keysByJid[alice.jid]!.single.rid, alice2.id);

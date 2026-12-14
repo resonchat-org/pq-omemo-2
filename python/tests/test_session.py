@@ -15,6 +15,7 @@ from omemo_pq.exceptions import (
     DuplicateMessage,
     KeyExchangeMessage,
     MessageNotForDevice,
+    PqAuthFailed,
     SelfMessage,
 )
 
@@ -194,3 +195,69 @@ def test_relisted_device_can_encrypt_after_restart_without_refetching_bundle() -
     assert not alice.get_devices_without_sessions("bob@ex")
     message = encrypt(alice, "bob@ex", "after device relisting")
     assert bob.decrypt_message(message, "alice@ex").body == "after device relisting"
+
+
+def test_remote_device_can_share_our_number() -> None:
+    alice, bob = pair()
+    bob._storage._device_id = alice.get_our_device()
+    bob = manager("bob@ex", bob._storage)
+    alice.update_devicelist("bob@ex", [bob.get_our_device()])
+    assert alice.get_devices_without_sessions("bob@ex") == [bob.get_our_device()]
+    alice.build_session("bob@ex", bob.get_bundle())
+    trust_all(alice, "bob@ex")
+    message = encrypt(alice, "bob@ex", "same number")
+    assert bob.decrypt_message(message, "alice@ex").body == "same number"
+
+
+def test_empty_audience_requires_self_or_an_explicitly_empty_room() -> None:
+    alice = manager("alice@ex")
+    assert not encrypt(alice, "alice@ex", "note").keys
+    assert alice.encrypt("room@ex", "unknown", groupchat=True) is None
+    alice.set_group_members("room@ex", set())
+    assert not encrypt(alice, "room@ex", "empty", groupchat=True).keys
+    alice.set_group_members("room@ex", {"bob@ex"})
+    assert alice.encrypt("room@ex", "unreachable", groupchat=True) is None
+
+
+def test_header_alone_never_consumes_prekeys_or_requests_a_reply() -> None:
+    alice, bob = trusted_pair()
+    message = encrypt(alice, "bob@ex", "first")
+    with pytest.raises(KeyExchangeMessage) as exc:
+        bob.decrypt_message(
+            dataclasses.replace(message, payload=None, commit=None), "alice@ex"
+        )
+    assert not exc.value.reply_with_key_transport
+    assert bob.decrypt_message(message, "alice@ex").body == "first"
+
+
+def test_receive_cap_is_per_owner_and_does_not_truncate_the_signature() -> None:
+    alice, bob = trusted_pair()
+    message = encrypt(alice, "bob@ex", "first")
+    other = ("bob@ex", bob.get_our_device() + 1, b"x", False)
+    message.entries[:0] = [other] * 128
+    with pytest.raises(MessageNotForDevice):
+        bob.decrypt_message(message, "alice@ex")
+    message.entries.pop(0)
+    message.entries.append(("bob@ex", 42, b"extra", True))
+    with pytest.raises(PqAuthFailed):
+        bob.decrypt_message(message, "alice@ex")
+    message.entries.pop()
+    assert bob.decrypt_message(message, "alice@ex").body == "first"
+
+
+def test_interleaved_group_devices_sign_in_serialized_order(monkeypatch) -> None:
+    alice, bob = trusted_pair()
+    carol = manager("carol@ex")
+    sibling = manager("bob@ex")
+    for peer, jid in [(carol, "carol@ex"), (sibling, "bob@ex")]:
+        alice.build_session(jid, peer.get_bundle())
+        trust_all(alice, jid)
+    devices = [
+        ("bob@ex", bob.get_our_device()),
+        ("carol@ex", carol.get_our_device()),
+        ("bob@ex", sibling.get_our_device()),
+    ]
+    monkeypatch.setattr(alice, "_get_devices_for_enc", lambda *a, **kw: devices)
+    msg = encrypt(alice, "room@ex", "group", groupchat=True)
+    for peer in (bob, sibling, carol):
+        assert peer.decrypt_message(msg, "alice@ex", sce_to="room@ex").body == "group"

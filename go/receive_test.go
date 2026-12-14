@@ -149,3 +149,43 @@ func TestInheritedSCENamespaces(t *testing.T) {
 		t.Fatal(reply)
 	}
 }
+
+func TestHeaderWithoutPayloadDoesNotConsumeSession(t *testing.T) {
+	a, b := device("a@ex", 1), device("b@ex", 2)
+	link(t, a, b)
+	first := send(a, b, "first")
+	data := must(first.Message.XML())
+	header := append(bytes.Clone(data[:bytes.Index(data, []byte("<payload>"))]), []byte("</encrypted>")...)
+	result := must(b.Decrypt(Incoming{From: "a@ex", Message: must(ParseMessage(header))}))
+	if !result.NoPayload || result.CompletionDue || result.PreKey {
+		t.Fatal(result)
+	}
+	if must(b.Decrypt(first)).Content.Body != "first" {
+		t.Fatal("lost first message")
+	}
+}
+
+func TestBlockCapPreservesSignedTranscript(t *testing.T) {
+	a, b := device("a@ex", 1), device("b@ex", 2)
+	link(t, a, b)
+	first := send(a, b, "first")
+	data := must(first.Message.XML())
+	filler := bytes.Repeat([]byte(`<key rid="42">AQ==</key>`), MaxDevices)
+	beyond := bytes.Replace(data, []byte("<key rid="), append(bytes.Clone(filler), []byte("<key rid=")...), 1)
+	first.Message = must(ParseMessage(beyond))
+	if len(first.Message.Blocks[0].Keys) != MaxDevices {
+		t.Fatal("uncapped block")
+	}
+	if _, err := b.Decrypt(first); !errors.Is(err, ErrNotForDevice) {
+		t.Fatal(err)
+	}
+	signed := append(bytes.Clone(filler), []byte(`<key rid="42" kex="true">AQ==</key></keys>`)...)
+	first.Message = must(ParseMessage(bytes.Replace(data, []byte("</keys>"), signed, 1)))
+	if _, err := b.Decrypt(first); !errors.Is(err, ErrSignature) {
+		t.Fatal(err)
+	}
+	first.Message = must(ParseMessage(bytes.Replace(data, []byte("</keys>"), append(filler, []byte("</keys>")...), 1)))
+	if must(b.Decrypt(first)).Content.Body != "first" {
+		t.Fatal("ignored valid key")
+	}
+}
